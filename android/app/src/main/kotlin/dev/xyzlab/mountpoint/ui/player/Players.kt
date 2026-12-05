@@ -80,6 +80,7 @@ import dev.xyzlab.mountpoint.data.Server
 import dev.xyzlab.mountpoint.media.LyricLine
 import dev.xyzlab.mountpoint.media.Lyrics
 import dev.xyzlab.mountpoint.media.label
+import dev.xyzlab.mountpoint.playon.PlayOn
 import dev.xyzlab.mountpoint.media.clock
 import dev.xyzlab.mountpoint.smb.RemoteImage
 import dev.xyzlab.mountpoint.transfer.Pick
@@ -311,7 +312,21 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit) {
     val lyrics by vm.lyrics.collectAsState()
     var panel by remember { mutableStateOf(0) }
     var dragging by remember { mutableStateOf<Float?>(null) }
+    var playOnOpen by remember { mutableStateOf(false) }
+    val playOn = vm.playOn
+    val activeOutput by playOn.active.collectAsState()
+    val outputs by playOn.outputs.collectAsState()
     LaunchedEffect(state.item?.mediaId) { vm.loadLyrics(state.item?.mediaId) }
+    if (playOnOpen) {
+        PlayOnSheet(
+            playOn = playOn,
+            subtitle = listOfNotNull(state.metadata.label().ifEmpty { null }, state.metadata.artist?.toString()).joinToString(" · "),
+            volume = if (state.remote) state.volume else null,
+            onVolume = { vm.music.setVolume(it) },
+            onPick = { playOn.select(it.id) },
+            onDismiss = { playOnOpen = false },
+        )
+    }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -319,6 +334,9 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit) {
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Playing from", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(state.metadata.albumTitle?.toString() ?: "", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (activeOutput != PlayOn.PHONE) {
+                    Text("Playing on ${outputs.firstOrNull { it.id == activeOutput }?.name ?: "speaker"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             IconButton(onClick = { vm.music.stop(); onBack() }) { Icon(MpIcons.Close, "Stop") }
         }
@@ -371,6 +389,7 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
                 IconButton(onClick = vm.music::shuffle) { Icon(MpIcons.Shuffle, "Shuffle", tint = if (state.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
                 IconButton(onClick = { panel = if (panel == 1) 0 else 1 }) { Icon(MpIcons.Lyrics, "Lyrics", tint = if (panel == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
+                IconButton(onClick = { playOnOpen = true }) { Icon(MpIcons.Cast, "Play on", tint = if (activeOutput != PlayOn.PHONE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
                 IconButton(onClick = { panel = if (panel == 2) 0 else 2 }) { Icon(MpIcons.Queue, "Queue", tint = if (panel == 2) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
                 IconButton(onClick = vm.music::repeat) {
                     Box {

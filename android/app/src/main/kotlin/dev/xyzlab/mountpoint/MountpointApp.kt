@@ -10,6 +10,7 @@ import dev.xyzlab.mountpoint.data.AppDatabase
 import dev.xyzlab.mountpoint.data.KeystoreSecretStore
 import dev.xyzlab.mountpoint.data.SecretStore
 import dev.xyzlab.mountpoint.data.SettingsStore
+import dev.xyzlab.mountpoint.playon.PlayOn
 import dev.xyzlab.mountpoint.smb.Discovery
 import dev.xyzlab.mountpoint.smb.RemoteImageFetcher
 import dev.xyzlab.mountpoint.smb.SmbPool
@@ -22,10 +23,13 @@ class MountpointApp : Application(), SingletonImageLoader.Factory {
     val pool: SmbPool by lazy { SmbPool({ secrets.get(it) }) }
     val discovery: Discovery by lazy { Discovery(this) }
     val transfers: TransferManager by lazy { TransferManager(this, pool, db) }
+    val playOn: PlayOn by lazy { PlayOn(this) }
+    val appScope = kotlinx.coroutines.MainScope()
 
     override fun onCreate() {
         super.onCreate()
         transfers.clearShareCache()
+        playOn.initialize()
     }
 
     override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(context)

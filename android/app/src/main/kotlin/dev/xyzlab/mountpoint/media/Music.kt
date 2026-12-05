@@ -30,6 +30,8 @@ data class NowPlaying(
     val shuffle: Boolean = false,
     val repeat: Int = Player.REPEAT_MODE_OFF,
     val error: String? = null,
+    val remote: Boolean = false,
+    val volume: Int = 0,
 ) {
     val active: Boolean get() = item != null
     val fraction: Float get() = if (durationMs <= 0) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
@@ -61,7 +63,7 @@ class Music(private val context: Context, private val scope: CoroutineScope) {
                 publish(c)
                 ticker = scope.launch {
                     while (isActive) {
-                        controller?.let { if (it.isPlaying) publish(it) }
+                        controller?.let { if (it.isPlaying || _state.value.remote) publish(it) }
                         delay(500)
                     }
                 }
@@ -84,7 +86,9 @@ class Music(private val context: Context, private val scope: CoroutineScope) {
             count = p.mediaItemCount,
             shuffle = p.shuffleModeEnabled,
             repeat = p.repeatMode,
-            error = p.playerError?.let { "Can't play this file" },
+            error = p.playerError?.let { e -> if (e.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_REMOTE_ERROR) e.message ?: "Can't play on this speaker" else "Can't play this file" },
+            remote = p.deviceInfo.playbackType == androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_REMOTE,
+            volume = p.deviceInfo.maxVolume.takeIf { it > 0 }?.let { max -> p.deviceVolume * 100 / max } ?: 0,
         )
     }
 
@@ -107,6 +111,18 @@ class Music(private val context: Context, private val scope: CoroutineScope) {
             else -> Player.REPEAT_MODE_OFF
         }
     }
+    fun setVolume(percent: Int) = connect { c ->
+        val max = c.deviceInfo.maxVolume
+        if (max > 0) c.setDeviceVolume((percent.coerceIn(0, 100) * max / 100f).toInt(), 0)
+        publish(c)
+    }
+
+    fun handoff(items: List<MediaItem>, index: Int, positionMs: Long) = connect { c ->
+        c.setMediaItems(items, index, positionMs)
+        c.prepare()
+        c.play()
+    }
+
     fun stop() = connect { it.stop(); it.clearMediaItems() }
 
     fun release() {

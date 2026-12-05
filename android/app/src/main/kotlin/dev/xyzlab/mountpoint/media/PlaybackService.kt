@@ -2,8 +2,12 @@ package dev.xyzlab.mountpoint.media
 
 import android.content.Intent
 import androidx.annotation.OptIn
+import androidx.media3.cast.CastPlayer
+import androidx.media3.cast.RemoteCastPlayer
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.DeviceInfo
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.datasource.DefaultDataSource
@@ -12,21 +16,40 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import dev.xyzlab.mountpoint.MountpointApp
+import dev.xyzlab.mountpoint.playon.CastConverter
+import dev.xyzlab.mountpoint.playon.Renderer
+import dev.xyzlab.mountpoint.playon.UpnpPlayer
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private var cast: CastPlayer? = null
+    private var upnp: UpnpPlayer? = null
+    private val scope = MainScope()
+    private val app get() = application as MountpointApp
 
     override fun onCreate() {
         super.onCreate()
-        val app = application as MountpointApp
         val factory = DefaultDataSource.Factory(this, SmbDataSource.Factory(app))
-        val player = ExoPlayer.Builder(this)
+        val local = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(factory))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+        val player = CastPlayer.Builder(this)
+            .setLocalPlayer(local)
+            .setRemotePlayer(RemoteCastPlayer.Builder(this).setMediaItemConverter(CastConverter(app.playOn)).build())
+            .build()
+        cast = player
+        player.addListener(object : Player.Listener {
+            override fun onDeviceInfoChanged(deviceInfo: DeviceInfo) {
+                if (deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE) handoff(player) else if (upnp == null) app.playOn.lan.stop()
+            }
+        })
         val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
             android.app.PendingIntent.getActivity(this, 1, it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), android.app.PendingIntent.FLAG_IMMUTABLE)
         }
@@ -34,6 +57,43 @@ class PlaybackService : MediaSessionService() {
             .setBitmapLoader(DataSourceBitmapLoader.Builder(this).setDataSourceFactory(factory).build())
             .apply { if (open != null) setSessionActivity(open) }
             .build()
+        scope.launch { app.playOn.upnp.collect { route(it) } }
+        if (player.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE) handoff(player)
+    }
+
+    private fun route(renderer: Renderer?) {
+        val s = session ?: return
+        val castPlayer = cast ?: return
+        val current = upnp
+        if (renderer?.id == current?.renderer?.id) return
+        val from = s.player
+        val to: Player = if (renderer == null) castPlayer else UpnpPlayer(mainLooper, renderer) { app.playOn.prepare(it) }
+        move(from, to)
+        s.player = to
+        upnp = to as? UpnpPlayer
+        if (current != null) current.release() else from.stop()
+        if (renderer == null) {
+            if (castPlayer.deviceInfo.playbackType != DeviceInfo.PLAYBACK_TYPE_REMOTE) app.playOn.lan.stop()
+        } else {
+            handoff(to)
+        }
+    }
+
+    private fun move(from: Player, to: Player) {
+        val items = (0 until from.mediaItemCount).map { from.getMediaItemAt(it) }
+        if (items.isEmpty()) return
+        to.repeatMode = from.repeatMode
+        to.setMediaItems(items, from.currentMediaItemIndex.coerceAtLeast(0), from.currentPosition.coerceAtLeast(0))
+        to.playWhenReady = from.playWhenReady
+        to.prepare()
+    }
+
+    private fun handoff(player: Player) {
+        val h = app.playOn.pending ?: return
+        app.playOn.pending = null
+        player.setMediaItems(h.items, h.index, h.positionMs)
+        player.prepare()
+        player.play()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
@@ -44,11 +104,16 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
+        upnp?.release()
+        upnp = null
         session?.run {
-            player.release()
+            cast?.release()
             release()
         }
+        cast = null
         session = null
+        app.playOn.lan.stop()
         super.onDestroy()
     }
 }

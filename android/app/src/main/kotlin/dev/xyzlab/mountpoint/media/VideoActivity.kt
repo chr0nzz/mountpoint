@@ -76,6 +76,9 @@ import dev.xyzlab.mountpoint.data.FileKind
 import dev.xyzlab.mountpoint.data.Location
 import dev.xyzlab.mountpoint.data.PlaybackPosition
 import dev.xyzlab.mountpoint.smb.Lane
+import dev.xyzlab.mountpoint.playon.Handoff
+import dev.xyzlab.mountpoint.playon.OutputKind
+import dev.xyzlab.mountpoint.ui.player.PlayOnSheet
 import dev.xyzlab.mountpoint.ui.icons.MpIcons
 import dev.xyzlab.mountpoint.ui.theme.Appearance
 import dev.xyzlab.mountpoint.ui.theme.MountpointTheme
@@ -97,6 +100,7 @@ class VideoActivity : ComponentActivity() {
     private var session: MediaSession? = null
     private lateinit var location: Location
     private val pip = mutableStateOf(false)
+    private val casting = mutableStateOf(false)
     private var bounds: android.graphics.Rect? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -124,7 +128,17 @@ class VideoActivity : ComponentActivity() {
         setContent {
             val settings by app.settings.settings.collectAsState(null)
             MountpointTheme(settings?.appearance ?: Appearance(), forceDark = true) {
-                VideoScreen(player, location.name, pip.value, onBack = ::finish, onPip = ::enterPip, onBounds = { bounds = it; updatePip() })
+                VideoScreen(player, location.name, pip.value, onBack = ::finish, onPip = ::enterPip, onCast = { casting.value = true }, onBounds = { bounds = it; updatePip() })
+                if (casting.value) {
+                    PlayOnSheet(
+                        playOn = app.playOn,
+                        subtitle = location.name,
+                        volume = null,
+                        onVolume = {},
+                        onPick = { o -> casting.value = false; if (o.kind != OutputKind.Phone) sendTo(app, o.id) },
+                        onDismiss = { casting.value = false },
+                    )
+                }
             }
         }
     }
@@ -159,6 +173,21 @@ class VideoActivity : ComponentActivity() {
         player.setMediaItem(item, Resume.start(saved?.positionMs ?: 0, saved?.durationMs ?: 0))
         player.prepare()
         player.play()
+    }
+
+    private fun sendTo(app: MountpointApp, output: String) {
+        val item = player.currentMediaItem ?: return
+        val position = player.currentPosition.coerceAtLeast(0)
+        player.pause()
+        savePosition()
+        val music = Music(applicationContext, app.appScope)
+        if (app.playOn.active.value == output) {
+            music.handoff(listOf(item), 0, position)
+        } else {
+            app.playOn.pending = Handoff(listOf(item), 0, position)
+            music.connect { app.playOn.select(output) }
+        }
+        finish()
     }
 
     private fun savePosition() {
@@ -276,7 +305,7 @@ fun Subtitles(player: Player, modifier: Modifier) {
 
 @OptIn(UnstableApi::class)
 @Composable
-fun VideoScreen(player: Player, title: String, pip: Boolean, onBack: () -> Unit, onPip: () -> Unit, onBounds: (android.graphics.Rect) -> Unit = {}) {
+fun VideoScreen(player: Player, title: String, pip: Boolean, onBack: () -> Unit, onPip: () -> Unit, onCast: () -> Unit = {}, onBounds: (android.graphics.Rect) -> Unit = {}) {
     var chrome by remember { mutableStateOf(true) }
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
@@ -340,6 +369,7 @@ fun VideoScreen(player: Player, title: String, pip: Boolean, onBack: () -> Unit,
                     tracksOf(player, C.TRACK_TYPE_AUDIO).forEach { t -> DropdownMenuItem(text = { Text(t.label) }, onClick = { choose(player, C.TRACK_TYPE_AUDIO, t); menu = null }) }
                 }
             }
+            IconButton(onClick = onCast) { Icon(MpIcons.Cast, "Play on", tint = Color.White) }
             IconButton(onClick = onPip) { Icon(MpIcons.Pip, "Picture in picture", tint = Color.White) }
         }
     }
