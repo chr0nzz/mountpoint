@@ -1,4 +1,11 @@
 <resources>
     <color name="ink">#FF0A0B0D</color>
-    <color name="mint">#FF5EEAD4</color>
+    <color name="icon_mint">#FFA8E3C9</color>
+    <color name="icon_blue">#FFB9D7FF</color>
+    <color name="icon_indigo">#FFC9CCFF</color>
+    <color name="icon_violet">#FFDCC9FF</color>
+    <color name="icon_coral">#FFFFC9C2</color>
+    <color name="icon_amber">#FFFFE0A3</color>
+    <color name="icon_lime">#FFD6EDA8</color>
+    <color name="icon_graphite">#FFE4E6EA</color>
 </resources>
