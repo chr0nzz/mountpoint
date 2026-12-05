@@ -104,11 +104,74 @@ interface RecentDao {
     suspend fun clear()
 }
 
-@Database(entities = [Server::class, Favorite::class, Recent::class], version = 2, autoMigrations = [AutoMigration(from = 1, to = 2)])
+@Entity(tableName = "offline", indices = [Index(value = ["serverId", "share", "path"], unique = true)])
+data class OfflineFile(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val serverId: String,
+    val share: String,
+    val path: String,
+    val name: String,
+    val size: Long,
+    val modified: Long,
+    val localPath: String,
+    val savedAt: Long = System.currentTimeMillis(),
+) {
+    val location get() = Location(serverId, share, path)
+}
+
+@Entity(tableName = "transfers")
+data class TransferRecord(
+    @PrimaryKey val id: String,
+    val title: String,
+    val detail: String,
+    val kind: String,
+    val ok: Boolean,
+    val message: String = "",
+    val bytes: Long = 0,
+    val finishedAt: Long = System.currentTimeMillis(),
+)
+
+@Dao
+interface OfflineDao {
+    @Query("SELECT * FROM offline ORDER BY savedAt DESC")
+    fun all(): Flow<List<OfflineFile>>
+
+    @Query("SELECT * FROM offline WHERE serverId = :serverId AND share = :share AND path = :path")
+    suspend fun find(serverId: String, share: String, path: String): OfflineFile?
+
+    @Upsert
+    suspend fun save(file: OfflineFile)
+
+    @Query("DELETE FROM offline WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("SELECT * FROM offline WHERE serverId = :serverId")
+    suspend fun forServer(serverId: String): List<OfflineFile>
+}
+
+@Dao
+interface TransferDao {
+    @Query("SELECT * FROM transfers ORDER BY finishedAt DESC LIMIT 50")
+    fun recent(): Flow<List<TransferRecord>>
+
+    @Upsert
+    suspend fun save(record: TransferRecord)
+
+    @Query("DELETE FROM transfers")
+    suspend fun clear()
+}
+
+@Database(
+    entities = [Server::class, Favorite::class, Recent::class, OfflineFile::class, TransferRecord::class],
+    version = 3,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun servers(): ServerDao
     abstract fun favorites(): FavoriteDao
     abstract fun recents(): RecentDao
+    abstract fun offline(): OfflineDao
+    abstract fun transfers(): TransferDao
 
     companion object {
         fun create(context: Context) = Room.databaseBuilder(context, AppDatabase::class.java, "mountpoint.db").build()
