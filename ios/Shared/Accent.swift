@@ -118,3 +118,22 @@ enum AppGroup {
     static let id = "group.dev.xyzlab.mountpoint"
     static var defaults: UserDefaults { UserDefaults(suiteName: id) ?? .standard }
 }
+
+extension FileKind {
+    private static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "gif", "heic", "heif", "webp", "avif", "bmp", "tif", "tiff", "dng", "raw", "cr2", "cr3", "nef", "arw"]
+    private static let videoExtensions: Set<String> = ["mp4", "m4v", "mov", "mkv", "avi", "webm", "wmv", "ts", "m2ts", "mpg", "mpeg", "3gp", "flv"]
+    private static let audioExtensions: Set<String> = ["mp3", "m4a", "aac", "flac", "alac", "wav", "aiff", "aif", "ogg", "oga", "opus", "wma", "dsf", "ape"]
+    private static let documentExtensions: Set<String> = ["pdf", "txt", "md", "rtf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "csv", "json", "xml", "html", "epub", "srt", "vtt", "ass", "lrc", "pages", "numbers", "key"]
+    private static let archiveExtensions: Set<String> = ["zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "iso", "dmg"]
+
+    static func of(name: String, isDirectory: Bool) -> FileKind {
+        if isDirectory { return .folder }
+        let ext = (name as NSString).pathExtension.lowercased()
+        if imageExtensions.contains(ext) { return .image }
+        if videoExtensions.contains(ext) { return .video }
+        if audioExtensions.contains(ext) { return .audio }
+        if documentExtensions.contains(ext) { return .document }
+        if archiveExtensions.contains(ext) { return .archive }
+        return .other
+    }
+}

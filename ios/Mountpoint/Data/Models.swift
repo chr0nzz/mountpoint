@@ -1,0 +1,161 @@
+import Foundation
+import GRDB
+
+struct Server: Codable, Hashable, Identifiable, Sendable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "servers"
+
+    var id: String
+    var name: String
+    var host: String
+    var altHost: String = ""
+    var port: Int = 445
+    var username: String = ""
+    var domain: String = ""
+    var share: String = ""
+    var encrypt: Bool = false
+    var createdAt: Date = .now
+
+    var guest: Bool { username.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    var addresses: [String] {
+        var seen = Set<String>()
+        return [host, altHost]
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+}
+
+struct Favorite: Codable, Hashable, Identifiable, Sendable, FetchableRecord, MutablePersistableRecord {
+    static let databaseTableName = "favorites"
+
+    var id: Int64?
+    var serverId: String
+    var share: String
+    var path: String
+    var name: String
+
+    var location: Location { Location(serverId: serverId, share: share, path: path) }
+
+    mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
+}
+
+struct Recent: Codable, Hashable, Identifiable, Sendable, FetchableRecord, MutablePersistableRecord {
+    static let databaseTableName = "recents"
+
+    var id: Int64?
+    var serverId: String
+    var share: String
+    var path: String
+    var name: String
+    var isDirectory: Bool
+    var openedAt: Date = .now
+
+    var location: Location { Location(serverId: serverId, share: share, path: path) }
+
+    mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
+}
+
+struct Location: Codable, Hashable, Sendable {
+    var serverId: String
+    var share: String
+    var path: String = ""
+
+    var name: String { path.isEmpty ? share : String(path.split(separator: "/").last ?? Substring(share)) }
+
+    var crumbs: [String] { [share] + path.split(separator: "/").map(String.init) }
+
+    func child(_ name: String) throws -> Location {
+        var copy = self
+        copy.path = try RemotePath.join(path, name)
+        return copy
+    }
+
+    var parent: Location? {
+        guard !path.isEmpty else { return nil }
+        var copy = self
+        copy.path = path.split(separator: "/").dropLast().joined(separator: "/")
+        return copy
+    }
+}
+
+enum RemotePath {
+    struct BadName: Error {}
+
+    static func join(_ parent: String, _ name: String) throws -> String {
+        guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains("\\") else { throw BadName() }
+        return parent.isEmpty ? name : parent + "/" + name
+    }
+}
+
+struct RemoteFile: Hashable, Identifiable, Sendable {
+    var name: String
+    var path: String
+    var isDirectory: Bool
+    var size: Int64
+    var modified: Date
+    var hidden: Bool
+
+    var id: String { path }
+    var kind: FileKind { FileKind.of(name: name, isDirectory: isDirectory) }
+}
+
+enum SortOrder: String, CaseIterable, Identifiable, Sendable {
+    case name, date, size, kind
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+}
+
+enum ViewMode: String, Sendable {
+    case list, grid
+}
+
+enum KindFilter: String, CaseIterable, Identifiable, Sendable {
+    case all, images, video, audio, docs
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .all: "All"
+        case .images: "Images"
+        case .video: "Video"
+        case .audio: "Audio"
+        case .docs: "Docs"
+        }
+    }
+
+    var kinds: Set<FileKind>? {
+        switch self {
+        case .all: nil
+        case .images: [.image]
+        case .video: [.video]
+        case .audio: [.audio]
+        case .docs: [.document, .archive, .other]
+        }
+    }
+}
+
+enum Listing {
+    static func arrange(_ files: [RemoteFile], sort: SortOrder, descending: Bool, showHidden: Bool, filter: KindFilter) -> [RemoteFile] {
+        let visible = files.filter { (showHidden || !$0.hidden) && (filter.kinds == nil || $0.isDirectory || filter.kinds!.contains($0.kind)) }
+        func ordered(_ a: RemoteFile, _ b: RemoteFile) -> Bool {
+            let byName = a.name.localizedStandardCompare(b.name)
+            switch sort {
+            case .name: return byName == .orderedAscending
+            case .date: return a.modified == b.modified ? byName == .orderedAscending : a.modified < b.modified
+            case .size: return a.size == b.size ? byName == .orderedAscending : a.size < b.size
+            case .kind:
+                let ka = FileKind.allCases.firstIndex(of: a.kind) ?? 0
+                let kb = FileKind.allCases.firstIndex(of: b.kind) ?? 0
+                return ka == kb ? byName == .orderedAscending : ka < kb
+            }
+        }
+        return visible.sorted { a, b in
+            if a.isDirectory != b.isDirectory { return a.isDirectory }
+            return descending ? ordered(b, a) : ordered(a, b)
+        }
+    }
+
+    static func size(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .decimal)
+    }
+}
