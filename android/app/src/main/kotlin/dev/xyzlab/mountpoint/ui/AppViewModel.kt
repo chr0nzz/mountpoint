@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dev.xyzlab.mountpoint.MountpointApp
 import dev.xyzlab.mountpoint.data.Favorite
 import dev.xyzlab.mountpoint.data.OfflineFile
+import dev.xyzlab.mountpoint.data.OfflineTree
 import dev.xyzlab.mountpoint.media.LyricLine
 import dev.xyzlab.mountpoint.media.Lyrics
 import dev.xyzlab.mountpoint.media.MediaUri
@@ -75,10 +76,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         music.play(items, start)
     }
 
+    fun playOffline(file: OfflineFile) {
+        val items = Queue.local(OfflineTree.siblings(offline.value, file))
+        val target = android.net.Uri.fromFile(java.io.File(file.localPath)).toString()
+        music.play(items, items.indexOfFirst { it.mediaId == target }.coerceAtLeast(0))
+    }
+
     fun loadLyrics(mediaId: String?) {
         if (mediaId == lyricsFor) return
         lyricsFor = mediaId
         _lyrics.value = emptyList()
+        if (mediaId?.startsWith("file:") == true) {
+            viewModelScope.launch {
+                val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        val song = java.io.File(mediaId.toUri().path ?: return@runCatching null)
+                        val lrc = java.io.File(song.parentFile, Lyrics.sidecarName(song.name))
+                        if (!lrc.canonicalPath.startsWith(mp.transfers.offlineRoot.canonicalPath + java.io.File.separator) || !lrc.exists() || lrc.length() > 512 * 1024) null else lrc.readText()
+                    }.getOrNull()
+                } ?: return@launch
+                if (lyricsFor == mediaId) _lyrics.value = Lyrics.parse(text)
+            }
+            return
+        }
         val location = mediaId?.let { MediaUri.parse(it.toUri()) } ?: return
         val server = server(location.serverId) ?: return
         viewModelScope.launch {
@@ -119,6 +139,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeOffline(file: OfflineFile) {
         viewModelScope.launch { mp.transfers.removeOffline(file) }
+    }
+
+    fun removeOffline(files: Collection<OfflineFile>) {
+        viewModelScope.launch { files.forEach { mp.transfers.removeOffline(it) } }
     }
 
     fun offlineUri(file: OfflineFile): android.net.Uri? {

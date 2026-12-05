@@ -60,6 +60,7 @@ import dev.xyzlab.mountpoint.ui.browse.RecentScreen
 import dev.xyzlab.mountpoint.ui.browse.SharesScreen
 import dev.xyzlab.mountpoint.ui.transfer.CopyScreen
 import dev.xyzlab.mountpoint.ui.transfer.OfflineScreen
+import dev.xyzlab.mountpoint.ui.player.OfflinePhotoViewer
 import dev.xyzlab.mountpoint.ui.transfer.TransfersScreen
 import android.content.Intent
 import androidx.compose.runtime.LaunchedEffect
@@ -76,6 +77,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object CopyRoute
 @Serializable data object MusicRoute
 @Serializable data class PhotoRoute(val serverId: String, val share: String, val folder: String, val name: String)
+@Serializable data class OfflinePhotoRoute(val serverId: String, val share: String, val folder: String, val name: String)
 @Serializable data class AddServerRoute(val id: String? = null)
 @Serializable data class SharesRoute(val serverId: String)
 @Serializable data class FolderRoute(val serverId: String, val share: String, val path: String = "") {
@@ -119,7 +121,7 @@ fun App(vm: AppViewModel) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val dest = entry?.destination
-    val fullScreen = dest?.hasRoute(MusicRoute::class) == true || dest?.hasRoute(PhotoRoute::class) == true
+    val fullScreen = dest?.hasRoute(MusicRoute::class) == true || dest?.hasRoute(PhotoRoute::class) == true || dest?.hasRoute(OfflinePhotoRoute::class) == true
     val showBar = dest?.hasRoute(AddServerRoute::class) != true && dest?.hasRoute(CopyRoute::class) != true && !fullScreen
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) {
@@ -228,7 +230,20 @@ private fun Routes(vm: AppViewModel, nav: NavHostController, onFile: (Server, Lo
             val r = e.toRoute<PhotoRoute>()
             PhotoViewer(vm, Location(r.serverId, r.share, r.folder), r.name, onBack = { nav.popBackStack() })
         }
-        composable<OfflineRoute> { OfflineScreen(vm, onBack = { nav.popBackStack() }) }
+        composable<OfflinePhotoRoute> { e ->
+            val r = e.toRoute<OfflinePhotoRoute>()
+            OfflinePhotoViewer(vm, Location(r.serverId, r.share, r.folder), r.name, onBack = { nav.popBackStack() })
+        }
+        composable<OfflineRoute> {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            OfflineScreen(
+                vm,
+                onBack = { nav.popBackStack() },
+                onPhoto = { f -> nav.navigate(OfflinePhotoRoute(f.serverId, f.share, f.path.substringBeforeLast('/', ""), f.name)) },
+                onVideo = { f -> context.startActivity(VideoActivity.local(context, f)) },
+                onMusic = { f -> vm.playOffline(f); nav.navigate(MusicRoute) },
+            )
+        }
         composable<CopyRoute> { CopyScreen(vm, onDone = { nav.popBackStack() }) }
         composable<SettingsRoute> { SettingsScreen(vm) }
         composable<AddServerRoute> { e ->

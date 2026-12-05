@@ -83,6 +83,7 @@ import dev.xyzlab.mountpoint.media.label
 import dev.xyzlab.mountpoint.media.clock
 import dev.xyzlab.mountpoint.smb.RemoteImage
 import dev.xyzlab.mountpoint.transfer.Pick
+import dev.xyzlab.mountpoint.transfer.Plan
 import dev.xyzlab.mountpoint.transfer.Target
 import dev.xyzlab.mountpoint.ui.AppViewModel
 import dev.xyzlab.mountpoint.ui.Load
@@ -153,14 +154,69 @@ fun PhotoViewer(vm: AppViewModel, folder: Location, start: String, onBack: () ->
         when (val p = photos) {
             Load.Loading -> LinearWavyProgressIndicator(Modifier.align(Alignment.Center))
             is Load.Failed -> Empty(MpIcons.Image, "Can't open these photos", p.reason)
-            is Load.Ready -> if (server != null && p.value.isNotEmpty()) Gallery(vm, server, folder, p.value, start, onBack)
+            is Load.Ready -> if (server != null && p.value.isNotEmpty()) {
+                val ask = rememberNotificationAsk()
+                Gallery(
+                    photos = p.value,
+                    start = start,
+                    crumbs = (listOf(server.name) + folder.crumbs).joinToString(" › "),
+                    model = { f -> RemoteImage(server, folder.copy(path = f.path), f.modified) },
+                    onShown = { f -> vm.touch(folder.copy(path = f.path), false) },
+                    onBack = onBack,
+                ) { current ->
+                    val pick = listOf(Pick(server, folder.copy(path = current.path), current))
+                    IconButton(onClick = { ask(); vm.transfer(Target.Share, pick) }) { Icon(MpIcons.Share, "Share", tint = Color.White) }
+                    IconButton(onClick = { ask(); vm.transfer(Target.Gallery, pick) }) { Icon(MpIcons.Download, "Save to Pictures", tint = Color.White) }
+                    IconButton(onClick = { ask(); vm.transfer(Target.Offline, pick) }) { Icon(MpIcons.Offline, "Keep offline", tint = Color.White) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun OfflinePhotoViewer(vm: AppViewModel, folder: Location, start: String, onBack: () -> Unit) {
+    val all by vm.offline.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefix = if (folder.path.isEmpty()) "" else folder.path + "/"
+    val files = all.filter { it.serverId == folder.serverId && it.share == folder.share && it.path.startsWith(prefix) && !it.path.removePrefix(prefix).contains('/') && FileKind.of(it.name, false) == FileKind.Image && java.io.File(it.localPath).exists() }
+        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+    val photos = files.map { RemoteFile(it.name, it.path, false, it.size, it.modified, false) }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (photos.isEmpty()) {
+            Empty(MpIcons.Image, "No offline photos here", "")
+            return@Box
+        }
+        Gallery(
+            photos = photos,
+            start = start,
+            crumbs = (listOfNotNull(vm.server(folder.serverId)?.name) + folder.crumbs).joinToString(" › ") + " · On this phone",
+            model = { f -> java.io.File(files.first { it.path == f.path }.localPath) },
+            onShown = {},
+            onBack = onBack,
+        ) { current ->
+            val file = files.firstOrNull { it.path == current.path }
+            IconButton(onClick = {
+                val uri = file?.let { vm.offlineUri(it) } ?: return@IconButton
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType(Plan.mime(current.name)).putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                context.startActivity(android.content.Intent.createChooser(send, null))
+            }) { Icon(MpIcons.Share, "Share", tint = Color.White) }
+            IconButton(onClick = { file?.let { vm.removeOffline(it) } }) { Icon(MpIcons.Trash, "Remove from phone", tint = Color.White) }
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Gallery(vm: AppViewModel, server: Server, folder: Location, photos: List<RemoteFile>, start: String, onBack: () -> Unit) {
+private fun Gallery(
+    photos: List<RemoteFile>,
+    start: String,
+    crumbs: String,
+    model: (RemoteFile) -> Any,
+    onShown: (RemoteFile) -> Unit,
+    onBack: () -> Unit,
+    actions: @Composable (RemoteFile) -> Unit,
+) {
     val first = photos.indexOfFirst { it.name == start }.coerceAtLeast(0)
     val pager = rememberPagerState(first) { photos.size }
     val strip = rememberLazyListState(first)
@@ -168,13 +224,12 @@ private fun Gallery(vm: AppViewModel, server: Server, folder: Location, photos: 
     var chrome by remember { mutableStateOf(true) }
     var zoomed by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
-    val ask = rememberNotificationAsk()
-    val current = photos[pager.currentPage]
-    LaunchedEffect(pager.currentPage) { strip.animateScrollToItem((pager.currentPage - 2).coerceAtLeast(0)); vm.touch(folder.copy(path = current.path), false) }
+    val current = photos[pager.currentPage.coerceIn(0, photos.size - 1)]
+    LaunchedEffect(pager.currentPage) { strip.animateScrollToItem((pager.currentPage - 2).coerceAtLeast(0)); onShown(current) }
 
     HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, beyondViewportPageCount = 1) { page ->
         val f = photos[page]
-        ZoomableImage(RemoteImage(server, folder.copy(path = f.path), f.modified), f.name, onZoom = { zoomed = it }, onTap = { chrome = !chrome })
+        ZoomableImage(model(f), f.name, onZoom = { zoomed = it }, onTap = { chrome = !chrome })
     }
     AnimatedVisibility(chrome, enter = fadeIn(), exit = fadeOut()) {
         Box(Modifier.fillMaxSize()) {
@@ -194,13 +249,13 @@ private fun Gallery(vm: AppViewModel, server: Server, folder: Location, photos: 
                 if (info) {
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                         Text(Listing.size(current.size) + " · " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(current.modified)), color = Color.White)
-                        Text((listOf(server.name) + folder.crumbs).joinToString(" › "), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+                        Text(crumbs, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 LazyRow(state = strip, horizontalArrangement = Arrangement.spacedBy(3.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) {
                     itemsIndexed(photos, key = { _, f -> f.path }) { i, f ->
                         AsyncImage(
-                            model = RemoteImage(server, folder.copy(path = f.path), f.modified),
+                            model = model(f),
                             contentDescription = f.name,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.size(if (i == pager.currentPage) 52.dp else 40.dp, 52.dp).clip(RoundedCornerShape(6.dp))
@@ -210,10 +265,7 @@ private fun Gallery(vm: AppViewModel, server: Server, folder: Location, photos: 
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    val pick = listOf(Pick(server, folder.copy(path = current.path), current))
-                    IconButton(onClick = { ask(); vm.transfer(Target.Share, pick) }) { Icon(MpIcons.Share, "Share", tint = Color.White) }
-                    IconButton(onClick = { ask(); vm.transfer(Target.Gallery, pick) }) { Icon(MpIcons.Download, "Save to Pictures", tint = Color.White) }
-                    IconButton(onClick = { ask(); vm.transfer(Target.Offline, pick) }) { Icon(MpIcons.Offline, "Keep offline", tint = Color.White) }
+                    actions(current)
                 }
             }
         }

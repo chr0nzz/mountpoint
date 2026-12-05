@@ -115,6 +115,7 @@ data class OfflineFile(
     val modified: Long,
     val localPath: String,
     val savedAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "NULL") val root: String? = null,
 ) {
     val location get() = Location(serverId, share, path)
 }
@@ -162,6 +163,9 @@ interface OfflineDao {
     @Upsert
     suspend fun save(file: OfflineFile)
 
+    @Query("SELECT * FROM offline")
+    suspend fun list(): List<OfflineFile>
+
     @Query("DELETE FROM offline WHERE id = :id")
     suspend fun delete(id: Long)
 
@@ -183,8 +187,8 @@ interface TransferDao {
 
 @Database(
     entities = [Server::class, Favorite::class, Recent::class, OfflineFile::class, TransferRecord::class, PlaybackPosition::class],
-    version = 4,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    version = 5,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun servers(): ServerDao

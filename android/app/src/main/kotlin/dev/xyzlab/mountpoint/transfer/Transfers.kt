@@ -317,11 +317,18 @@ class TransferManager(
         }
         val dao = db.offline()
         val existing = dao.find(p.location.serverId, p.location.share, p.location.path)
-        dao.save(OfflineFile(existing?.id ?: 0, p.location.serverId, p.location.share, p.location.path, p.file.name, p.file.size, p.file.modified, dest.absolutePath))
+        dao.save(OfflineFile(existing?.id ?: 0, p.location.serverId, p.location.share, p.location.path, p.file.name, p.file.size, p.file.modified, dest.absolutePath, root = existing?.root?.takeIf { r -> r.isEmpty() || p.pick.location.path == r || p.pick.location.path.startsWith("$r/") } ?: p.pick.location.path))
     }
 
     suspend fun removeOffline(file: OfflineFile) {
-        File(file.localPath).takeIf { it.canonicalPath.startsWith(offlineRoot.canonicalPath) }?.delete()
+        File(file.localPath).takeIf { it.canonicalPath.startsWith(offlineRoot.canonicalPath + File.separator) }?.let { f ->
+            f.delete()
+            var dir = f.parentFile
+            while (dir != null && dir.canonicalPath != offlineRoot.canonicalPath && dir.canonicalPath.startsWith(offlineRoot.canonicalPath) && dir.list()?.isEmpty() == true) {
+                dir.delete()
+                dir = dir.parentFile
+            }
+        }
         db.offline().delete(file.id)
     }
 

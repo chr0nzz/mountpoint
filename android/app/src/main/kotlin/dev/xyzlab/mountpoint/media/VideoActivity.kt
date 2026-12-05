@@ -105,7 +105,7 @@ class VideoActivity : ComponentActivity() {
         location = Json.decodeFromString(Location.serializer(), intent.getStringExtra(EXTRA) ?: return finish())
         val app = application as MountpointApp
         player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(SmbDataSource.Factory(app)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(this, SmbDataSource.Factory(app))))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setSeekBackIncrementMs(10_000)
@@ -130,6 +130,22 @@ class VideoActivity : ComponentActivity() {
     }
 
     private suspend fun load(app: MountpointApp) {
+        val localId = intent.getLongExtra(LOCAL, -1)
+        if (localId >= 0) {
+            val all = app.db.offline().list()
+            val f = all.firstOrNull { it.id == localId }?.takeIf { java.io.File(it.localPath).exists() } ?: return finish()
+            val siblings = dev.xyzlab.mountpoint.data.OfflineTree.siblings(all, f).filter { FileKind.of(it.name, false) != FileKind.Video }
+            val item = MediaItem.Builder()
+                .setUri(android.net.Uri.fromFile(java.io.File(f.localPath)))
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(f.name).setMediaType(MediaMetadata.MEDIA_TYPE_MOVIE).build())
+                .setSubtitleConfigurations(Queue.localSubtitles(f, siblings))
+                .build()
+            val saved = app.db.positions().get(Queue.key(location))
+            player.setMediaItem(item, Resume.start(saved?.positionMs ?: 0, saved?.durationMs ?: 0))
+            player.prepare()
+            player.play()
+            return
+        }
         val server = app.db.servers().all().first().firstOrNull { it.id == location.serverId } ?: return finish()
         val folder = location.parent() ?: location.copy(path = "")
         val siblings = runCatching { app.pool.list(server, folder, Lane.Media) }.getOrDefault(emptyList())
@@ -197,6 +213,9 @@ class VideoActivity : ComponentActivity() {
 
     companion object {
         private const val EXTRA = "location"
+        private const val LOCAL = "local"
+
+        fun local(context: Context, file: dev.xyzlab.mountpoint.data.OfflineFile): Intent = intent(context, file.location).putExtra(LOCAL, file.id)
 
         fun intent(context: Context, location: Location): Intent =
             Intent(context, VideoActivity::class.java).putExtra(EXTRA, Json.encodeToString(Location.serializer(), location))
