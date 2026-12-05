@@ -16,11 +16,7 @@ data class RemoteImage(val server: Server, val location: Location, val modified:
 
 class RemoteImageFetcher(private val pool: SmbPool, private val data: RemoteImage, private val options: Options) : Fetcher {
     override suspend fun fetch(): FetchResult {
-        val buffer = Buffer()
-        pool.read(data.server, data.location).use { stream ->
-            if (stream.size > MAX_BYTES) throw SmbException("Too large for a thumbnail")
-            buffer.readFrom(stream)
-        }
+        val buffer = Buffer().write(pool.thumbnail(data.server, data.location, MAX_BYTES))
         return SourceFetchResult(ImageSource(buffer, options.fileSystem), null, DataSource.NETWORK)
     }
 
