@@ -1,0 +1,75 @@
+name: Bug report
+description: Something is not working
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [existing issues](https://github.com/chr0nzz/mountpoint/issues) first. Security problems go to the [Security tab](https://github.com/chr0nzz/mountpoint/security/advisories/new), not here.
+
+  - type: dropdown
+    id: app
+    attributes:
+      label: App
+      options:
+        - iOS
+        - Android
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Settings, About
+      placeholder: 1.0.0
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: Device and OS
+      placeholder: iPhone 17 Pro, iOS 27.2
+    validations:
+      required: true
+
+  - type: input
+    id: server
+    attributes:
+      label: Server
+      description: What the share runs on
+      placeholder: Synology DSM 7.3, Samba 4.23, Windows 11, TrueNAS
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+        3. See ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else
+      description: Screenshots, file type, how you connect (home network, VPN). Leave out passwords and addresses you want private.
