@@ -1,0 +1,16 @@
+# Test server
+
+A Samba server with known shares and files, used by the SMB tests on both apps.
+
+```sh
+docker build -t mountpoint-samba testing/samba
+docker run --rm -d --name mountpoint-samba -p 127.0.0.1:4450:445 mountpoint-samba
+```
+
+| Share | Login | Contents |
+|---|---|---|
+| `Photos` | `tester` / `mountpoint-test` | `Banff/` with 3 JPEGs and a MOV, a hidden file |
+| `Media` | `tester` / `mountpoint-test` | `Music/Album/` with 3 FLACs and an LRC, `Movies/Arrival.mkv` |
+| `Public` | Guest | `readme.txt` |
+
+Android runs the tests with `MOUNTPOINT_SMB_TEST=127.0.0.1:4450`. Without it the SMB tests are skipped. The password is a fixed test value for this container only.
