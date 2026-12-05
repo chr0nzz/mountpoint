@@ -1,6 +1,13 @@
 package dev.xyzlab.mountpoint.ui.browse
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import dev.xyzlab.mountpoint.ui.icons.ServerIcon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -73,6 +80,7 @@ fun AddServerScreen(vm: AppViewModel, editId: String?, onDone: (String) -> Unit,
     var alt by rememberSaveable { mutableStateOf(existing?.altHost ?: "") }
     var port by rememberSaveable { mutableStateOf((existing?.port ?: 445).toString()) }
     var domain by rememberSaveable { mutableStateOf(existing?.domain ?: "") }
+    var icon by rememberSaveable { mutableStateOf(ServerIcon.of(existing?.icon)) }
     var encrypt by rememberSaveable { mutableStateOf(existing?.encrypt ?: false) }
     var advanced by rememberSaveable { mutableStateOf(existing?.let { it.altHost.isNotEmpty() || it.port != 445 || it.domain.isNotEmpty() || it.encrypt } ?: false) }
     var showPassword by rememberSaveable { mutableStateOf(false) }
@@ -97,6 +105,7 @@ fun AddServerScreen(vm: AppViewModel, editId: String?, onDone: (String) -> Unit,
         domain = domain.trim(),
         share = share.trim().trim('/', '\\'),
         encrypt = encrypt,
+        icon = icon.name.lowercase(),
         createdAt = existing?.createdAt ?: System.currentTimeMillis(),
     )
 
@@ -134,6 +143,23 @@ fun AddServerScreen(vm: AppViewModel, editId: String?, onDone: (String) -> Unit,
                 }
             }
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
+            Text("Icon", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ServerIcon.entries.forEach { option ->
+                    val on = option == icon
+                    Column(
+                        Modifier.width(64.dp).clip(RoundedCornerShape(16.dp))
+                            .background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+                            .selectable(on, role = Role.RadioButton) { icon = option }
+                            .padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(option.vector, null, tint = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(option.label, style = MaterialTheme.typography.labelSmall, color = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
             OutlinedTextField(
                 host, { host = it }, Modifier.fillMaxWidth(),
                 label = { Text("Address") },

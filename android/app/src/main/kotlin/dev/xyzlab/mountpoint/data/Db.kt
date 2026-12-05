@@ -1,6 +1,8 @@
 package dev.xyzlab.mountpoint.data
 
 import android.content.Context
+import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -25,6 +27,7 @@ data class Server(
     val domain: String = "",
     val share: String = "",
     val encrypt: Boolean = false,
+    @ColumnInfo(defaultValue = "nas") val icon: String = "nas",
     val createdAt: Long = System.currentTimeMillis(),
 ) {
     val guest: Boolean get() = username.isBlank()
@@ -101,7 +104,7 @@ interface RecentDao {
     suspend fun clear()
 }
 
-@Database(entities = [Server::class, Favorite::class, Recent::class], version = 1)
+@Database(entities = [Server::class, Favorite::class, Recent::class], version = 2, autoMigrations = [AutoMigration(from = 1, to = 2)])
 abstract class AppDatabase : RoomDatabase() {
     abstract fun servers(): ServerDao
     abstract fun favorites(): FavoriteDao
