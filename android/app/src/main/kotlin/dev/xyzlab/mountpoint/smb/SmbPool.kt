@@ -64,7 +64,7 @@ class RemoteStream(val size: Long, private val stream: InputStream, private val 
     }
 }
 
-enum class Lane { Browse, Probe, Thumbnails, Transfers, Provider }
+enum class Lane { Browse, Probe, Thumbnails, Transfers, Provider, Media }
 
 class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 6) {
     private class Live(val connection: Connection, val session: Session, val address: String, val shares: ConcurrentHashMap<String, DiskShare> = ConcurrentHashMap())
@@ -87,6 +87,7 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
         .withEncryptData(encrypt)
         .withSigningRequired(false)
         .withDfsEnabled(false)
+        .withDirectoryLeasingEnabled(false)
         .withMultiProtocolNegotiate(true)
         .withSoTimeout(0, TimeUnit.SECONDS)
         .withSocketFactory(ConnectTimeoutSocketFactory((seconds * 1000).toInt()))

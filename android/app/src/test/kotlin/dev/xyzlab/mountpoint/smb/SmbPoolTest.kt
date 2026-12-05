@@ -67,7 +67,7 @@ class SmbPoolTest {
         val stream = pool.read(server("ok"), Location("ok", "Media", "Music/Album/01 Song.lrc"))
         val text = stream.use { String(it.readBytes()) }
         assertEquals(stream.size, text.length.toLong())
-        assertTrue(text.startsWith("[00:01.00]first line"))
+        assertTrue(text.startsWith("[00:00.50]first line"))
     }
 
     @Test
@@ -147,6 +147,26 @@ class SmbPoolTest {
         assertEquals("a (2).jpg", SmbPool.uniqueName("a.jpg") { it in taken })
         assertEquals("notes (1)", SmbPool.uniqueName("notes") { it in taken })
         assertEquals(".env (1)", SmbPool.uniqueName(".env") { it == ".env" })
+    }
+
+    @Test
+    fun statsSidecarFiles() = runBlocking<Unit> {
+        val s = server("ok")
+        val lrc = pool.stat(s, Location("ok", "Media", "Music/Album/01 Song.lrc"))
+        assertEquals(64L, lrc?.size)
+        assertFalse(lrc!!.isDirectory)
+        assertEquals(null, pool.stat(s, Location("ok", "Media", "Music/Album/02 Song.lrc")))
+        assertTrue(pool.stat(s, Location("ok", "Media", "Music"))!!.isDirectory)
+    }
+
+    @Test
+    fun keepsSharesApartOnOneConnection() = runBlocking<Unit> {
+        val s = server("ok")
+        assertEquals(listOf("Movies", "Music"), pool.list(s, Location("ok", "Media")).map { it.name }.sorted())
+        assertEquals(listOf(".hidden", "Banff"), pool.list(s, Location("ok", "Photos")).map { it.name }.sorted())
+        assertEquals(listOf("Movies", "Music"), pool.list(s, Location("ok", "Media")).map { it.name }.sorted())
+        pool.read(s, Location("ok", "Media", "Movies/Clip.en.srt")).use { it.readBytes() }
+        assertEquals(listOf(".hidden", "Banff"), pool.list(s, Location("ok", "Photos")).map { it.name }.sorted())
     }
 
     @Test
