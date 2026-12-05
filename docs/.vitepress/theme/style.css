@@ -10,19 +10,19 @@
 }
 
 :root {
-  --bg-0: #f6f4fc;
-  --bg-1: #ffffff;
-  --bg-2: #eeeaf9;
-  --bg-3: #e1dbf4;
-  --glow: #e4dcff;
-  --bd-1: #cfc6ea;
-  --tx-0: #15112a;
-  --tx-1: #3a3456;
-  --tx-2: #635c80;
-  --ac: #6a4ff0;
-  --ac-hi: #5a3fe0;
-  --ac-bg: rgba(106, 79, 240, 0.10);
+  --ac: #0D9488;
+  --ac-hi: #0b7f75;
   --ac-fg: #ffffff;
+  --bg-0: color-mix(in srgb, var(--ac) 4%, #f7f7f9);
+  --bg-1: #ffffff;
+  --bg-2: color-mix(in srgb, var(--ac) 7%, #f0f1f4);
+  --bg-3: color-mix(in srgb, var(--ac) 12%, #e4e6eb);
+  --glow: color-mix(in srgb, var(--ac) 18%, #ffffff);
+  --bd-1: color-mix(in srgb, var(--ac) 18%, #d3d6dd);
+  --tx-0: #121418;
+  --tx-1: #363b45;
+  --tx-2: #5f6673;
+  --ac-bg: color-mix(in srgb, var(--ac) 12%, transparent);
   --img: #db2777;
   --vid: #7c3aed;
   --aud: #d97706;
@@ -57,19 +57,19 @@
   --vp-local-search-highlight-text: var(--ac-fg);
 }
 .dark {
-  --bg-0: #0d0a1a;
-  --bg-1: #161229;
-  --bg-2: #1c1734;
-  --bg-3: #272044;
-  --glow: #231a4d;
-  --bd-1: #3a3260;
-  --tx-0: #f1eeff;
-  --tx-1: #cfc8ee;
-  --tx-2: #a39bc8;
-  --ac: #a99bff;
-  --ac-hi: #c3b8ff;
-  --ac-bg: rgba(169, 155, 255, 0.13);
-  --ac-fg: #170f3a;
+  --ac: #5EEAD4;
+  --ac-hi: #8ff0e1;
+  --ac-fg: #1E5245;
+  --bg-0: color-mix(in srgb, var(--ac) 4%, #0b0c0f);
+  --bg-1: color-mix(in srgb, var(--ac) 6%, #14161a);
+  --bg-2: color-mix(in srgb, var(--ac) 8%, #1a1d22);
+  --bg-3: color-mix(in srgb, var(--ac) 12%, #24282e);
+  --glow: color-mix(in srgb, var(--ac) 16%, #0b0c0f);
+  --bd-1: color-mix(in srgb, var(--ac) 18%, #2e333b);
+  --tx-0: #f2f4f7;
+  --tx-1: #c9ced6;
+  --tx-2: #98a0ab;
+  --ac-bg: color-mix(in srgb, var(--ac) 14%, transparent);
   --img: #f472b6;
   --vid: #a78bfa;
   --aud: #fbbf24;
@@ -111,7 +111,7 @@ body:has(.site-home) { background: var(--bg-0); }
 .hero h2 { font-size: clamp(38px, 4.2vw, 56px); }
 .hero h1 span, .hero h2 span { color: var(--tx-2); }
 
-.phone { justify-self: center; width: 330px; height: 660px; border-radius: 52px; padding: 58px 18px 0; background: var(--bg-1); box-shadow: 0 0 0 10px var(--tx-0), 0 50px 90px -40px rgba(30, 10, 80, 0.55); position: relative; overflow: hidden; }
+.phone { justify-self: center; width: 330px; height: 660px; border-radius: 52px; padding: 58px 18px 0; background: var(--bg-1); box-shadow: 0 0 0 10px var(--tx-0), 0 50px 90px -40px rgba(0, 0, 0, 0.45); position: relative; overflow: hidden; }
 .phone-title { font-size: 32px; font-weight: 700; letter-spacing: -0.03em; color: var(--tx-0); margin: 8px 4px 10px; }
 .phone-sec { font-size: 13px; color: var(--tx-2); margin: 16px 6px 8px; }
 .phone-card { background: var(--bg-2); border-radius: 22px; overflow: hidden; }
@@ -158,9 +158,14 @@ body:has(.site-home) { background: var(--bg-0); }
 .tile b { font-size: 18px; color: var(--tx-0); letter-spacing: -0.01em; }
 .tile span { font-size: 15px; color: var(--tx-2); line-height: 1.35; }
 
-.dock { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 24px; padding: 8px 10px 8px 16px; border-radius: 999px; background: color-mix(in srgb, var(--bg-1) 78%, transparent); backdrop-filter: blur(18px) saturate(1.6); box-shadow: 0 0 0 1px var(--bd-1), 0 16px 40px -20px rgba(30, 10, 80, 0.5); font-size: 14.5px; font-weight: 600; }
+.dock { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 24px; padding: 8px 10px 8px 16px; border-radius: 999px; background: color-mix(in srgb, var(--bg-1) 78%, transparent); backdrop-filter: blur(18px) saturate(1.6); box-shadow: 0 0 0 1px var(--bd-1), 0 16px 40px -20px rgba(0, 0, 0, 0.4); font-size: 14.5px; font-weight: 600; }
 .dock-brand { display: flex; align-items: center; gap: 8px; color: var(--tx-0); }
-.dock-logo { width: 24px; height: 24px; background: url(/icon.svg) center / contain no-repeat; }
+.dock-logo { width: 26px; height: 26px; display: block; flex: none; max-width: none; }
+.dock-brand { flex: none; }
+.dock-accents { display: flex; gap: 6px; padding: 0 6px; }
+.dock-accents button { width: 18px; height: 18px; border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); }
+.dock-accents button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg-1), 0 0 0 4px var(--sw); }
+.dock-accents button:focus-visible { outline: 2px solid var(--tx-0); outline-offset: 3px; }
 .dock nav { display: flex; gap: 4px; }
 .dock nav a { padding: 8px 14px; border-radius: 999px; color: var(--tx-1); }
 .dock nav a:hover { background: var(--ac-bg); color: var(--ac); }
@@ -175,6 +180,7 @@ body:has(.site-home) { background: var(--bg-0); }
 @media (max-width: 520px) {
   .tiles, .kinds { grid-template-columns: minmax(0, 1fr); }
   .phone { width: 290px; height: 590px; }
-  .dock { gap: 10px; font-size: 13.5px; }
-  .dock nav a { padding: 8px 9px; }
+  .dock { gap: 8px; font-size: 13.5px; padding: 8px 12px; }
+  .dock nav, .dock-name { display: none; }
+  .dock-accents { gap: 5px; padding: 0; }
 }

@@ -9,7 +9,8 @@ export default defineConfig({
   head: [
     ['link', { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' }],
     ['link', { rel: 'preload', href: '/fonts/instrument-sans-latin-wght-normal.woff2', as: 'font', type: 'font/woff2', crossorigin: '' }],
-    ['meta', { name: 'theme-color', content: '#0d0a1a' }],
+    ['meta', { name: 'theme-color', content: '#0b0c0f' }],
+    ['script', {}, "(()=>{try{var a=localStorage.getItem('mountpoint-accent');var l=[\"mint\", \"blue\", \"indigo\", \"violet\", \"coral\", \"amber\", \"lime\", \"graphite\"];var n=a&&l.indexOf(a)>=0?a:'mint';document.documentElement.dataset.accent=n}catch(e){document.documentElement.dataset.accent='mint'}})()"],
   ],
 
   themeConfig: {
