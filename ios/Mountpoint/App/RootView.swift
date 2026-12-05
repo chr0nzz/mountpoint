@@ -10,5 +10,6 @@ struct RootView: View {
             Tab(role: .search) { SearchView() }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        .modifier(ExportHost())
     }
 }

@@ -62,13 +62,19 @@ struct BrowseView: View {
                     }
                 }
                 Section("On This iPhone") {
-                    Label {
-                        VStack(alignment: .leading) {
-                            Text("Offline Files")
-                            Text("Files kept on this device").font(.caption).foregroundStyle(.secondary)
+                    NavigationLink {
+                        OfflineFilesView()
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading) {
+                                Text("Offline Files")
+                                let files = model.transfers.offline
+                                Text(files.isEmpty ? "Files kept on this device" : "\(files.count) \(files.count == 1 ? "file" : "files") · \(Listing.size(files.reduce(0) { $0 + $1.size }))")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "checkmark.circle")
                         }
-                    } icon: {
-                        Image(systemName: "checkmark.circle")
                     }
                 }
             }
@@ -116,9 +122,9 @@ struct ServerRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     StatusDot(online: online)
-                    Text(server.name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                    Text(server.name).font(.body.weight(.semibold)).foregroundStyle(Color.primary).lineLimit(1)
                 }
-                Text(subtitle).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                Text(subtitle).font(.footnote).foregroundStyle(Color.secondary).lineLimit(1)
                 if case let .online(_, space?) = status {
                     UsageBar(fraction: space.fraction).padding(.top, 4)
                 }

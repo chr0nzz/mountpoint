@@ -14,16 +14,25 @@ struct FolderView: View {
     @State private var filter = KindFilter.all
     @State private var query = ""
     @State private var info: RemoteFile?
+    @State private var selecting = false
+    @State private var picked = Set<String>()
+    @State private var copying: [Pick]?
 
     var body: some View {
         let server = model.server(location.serverId)
         content(server)
-            .navigationTitle(location.name)
+            .navigationTitle(selecting ? (picked.isEmpty ? "Select Items" : "\(picked.count) Selected") : location.name)
             .navigationSubtitle(([server?.name ?? ""] + location.crumbs.dropLast()).filter { !$0.isEmpty }.joined(separator: " › "))
             .searchable(text: $query, prompt: "Search \(location.name)")
             .onSubmit(of: .search) { if let server { model.startSearch(server, root: location, query: query) } }
             .onChange(of: query) { if query.isEmpty { model.clearSearch() } }
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(selecting ? "Done" : "Select") {
+                        selecting.toggle()
+                        if !selecting { picked = [] }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Options", systemImage: "ellipsis") {
                         Picker("View", selection: $view) {
@@ -47,12 +56,36 @@ struct FolderView: View {
                     }
                 }
             }
+            .safeAreaInset(edge: .bottom) {
+                if selecting {
+                    let chosen = picks(picked)
+                    GlassEffectContainer {
+                        HStack(spacing: 4) {
+                            TransferActions(picks: chosen) { copying = chosen; finishSelecting() }
+                                .labelStyle(.iconOnly)
+                                .font(.title3)
+                                .frame(width: 52, height: 48)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                    }
+                    .disabled(chosen.isEmpty)
+                    .padding(.bottom, 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.default, value: selecting)
             .refreshable { await load() }
             .task(id: location) {
                 model.touch(location, isDirectory: true)
                 await load()
             }
             .sheet(item: $info) { file in FileInfoView(server: server, location: location, file: file).presentationDetents([.medium]) }
+            .sheet(item: Binding(get: { copying.map { CopyRequest(picks: $0) } }, set: { if $0 == nil { copying = nil } })) { request in
+                CopyDestinationView(picks: request.picks)
+            }
+            .onChange(of: model.transfers.jobs.count) { if selecting && !picked.isEmpty { finishSelecting() } }
     }
 
     @ViewBuilder
@@ -112,18 +145,54 @@ struct FolderView: View {
                                         .clipped()
                                 }
                                 .buttonStyle(.plain)
-                                .contextMenu { Button("Info", systemImage: "info.circle") { info = f } }
+                                .overlay(alignment: .bottomTrailing) {
+                                    if selecting {
+                                        Image(systemName: picked.contains(f.path) ? "checkmark.circle.fill" : "circle")
+                                            .font(.title3)
+                                            .foregroundStyle(picked.contains(f.path) ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
+                                            .background(Circle().fill(picked.contains(f.path) ? .white : .black.opacity(0.25)))
+                                            .padding(6)
+                                    }
+                                }
+                                .contextMenu { actions(f) }
                             }
                         }
                     }
                 } else {
                     List(files) { f in
-                        Button { open(location.with(path: f.path), f) } label: { FileRow(file: f, subtitle: describe(f)) }
-                            .contextMenu { Button("Info", systemImage: "info.circle") { info = f } }
+                        Button { open(location.with(path: f.path), f) } label: {
+                            HStack {
+                                if selecting {
+                                    Image(systemName: picked.contains(f.path) ? "checkmark.circle.fill" : "circle")
+                                        .font(.title3)
+                                        .foregroundStyle(picked.contains(f.path) ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                                }
+                                FileRow(file: f, subtitle: describe(f))
+                            }
+                        }
+                        .contextMenu { actions(f) }
                     }
                 }
             }
         }
+    }
+
+    private func picks(_ paths: Set<String>) -> [Pick] {
+        guard let server = model.server(location.serverId), case let .success(all)? = result else { return [] }
+        return all.filter { paths.contains($0.path) }.map { Pick(server: server, location: location.with(path: $0.path), file: $0) }
+    }
+
+    private func finishSelecting() {
+        selecting = false
+        picked = []
+    }
+
+    @ViewBuilder
+    private func actions(_ f: RemoteFile) -> some View {
+        let one = picks([f.path])
+        TransferActions(picks: one) { copying = one }
+        Divider()
+        Button("Info", systemImage: "info.circle") { info = f }
     }
 
     private func describe(_ f: RemoteFile) -> String {
@@ -131,6 +200,10 @@ struct FolderView: View {
     }
 
     private func open(_ loc: Location, _ f: RemoteFile) {
+        if selecting {
+            if picked.contains(f.path) { picked.remove(f.path) } else { picked.insert(f.path) }
+            return
+        }
         if f.isDirectory {
             path.append(.folder(loc))
         } else {
@@ -145,13 +218,6 @@ struct FolderView: View {
     }
 }
 
-extension Location {
-    func with(path: String) -> Location {
-        var copy = self
-        copy.path = path
-        return copy
-    }
-}
 
 struct FileRow: View {
     var file: RemoteFile
@@ -161,8 +227,8 @@ struct FileRow: View {
         HStack(spacing: 12) {
             KindTile(kind: file.kind)
             VStack(alignment: .leading, spacing: 2) {
-                Text(file.name).foregroundStyle(.primary).lineLimit(1)
-                if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                Text(file.name).foregroundStyle(Color.primary).lineLimit(1)
+                if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(Color.secondary).lineLimit(1) }
             }
             Spacer(minLength: 0)
             if file.isDirectory { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
@@ -196,4 +262,9 @@ struct FileInfoView: View {
             .navigationBarTitleDisplayMode(.inline)
         }
     }
+}
+
+struct CopyRequest: Identifiable {
+    var picks: [Pick]
+    var id: String { picks.map(\.location.path).joined(separator: "|") }
 }

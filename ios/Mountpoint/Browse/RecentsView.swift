@@ -38,15 +38,6 @@ struct RecentsView: View {
     }
 }
 
-struct TransfersView: View {
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView("No Transfers", systemImage: "arrow.up.arrow.down", description: Text("Saving, copying and offline downloads show up here."))
-                .navigationTitle("Transfers")
-        }
-    }
-}
-
 struct SearchView: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
