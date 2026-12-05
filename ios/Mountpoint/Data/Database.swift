@@ -36,6 +36,11 @@ enum AppDatabase {
                 t.uniqueKey(["serverId", "share", "path"])
             }
         }
+        m.registerMigration("v2") { db in
+            try db.alter(table: "servers") { t in
+                t.add(column: "icon", .text).notNull().defaults(to: "nas")
+            }
+        }
         return m
     }
 

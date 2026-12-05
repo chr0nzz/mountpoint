@@ -77,4 +77,11 @@ struct ModelTests {
         #expect(SMBError.describe(POSIXError(.ECONNREFUSED)).message == "Connection refused")
         #expect(SMBError.describe(nil).message == "Could not connect")
     }
+
+    @Test func serverIconsRoundTrip() {
+        for icon in ServerIcon.allCases { #expect(ServerIcon(stored: icon.rawValue) == icon) }
+        #expect(ServerIcon(stored: nil) == .nas)
+        #expect(ServerIcon(stored: "toaster") == .nas)
+        #expect(Server(id: "1", name: "n", host: "h").icon == "nas")
+    }
 }

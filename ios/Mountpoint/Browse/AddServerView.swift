@@ -32,6 +32,7 @@ struct AddServerView: View {
     @State private var port = "445"
     @State private var domain = ""
     @State private var encrypt = false
+    @State private var icon = ServerIcon.default
     @State private var message: String?
     @State private var busy = false
     @State private var loaded = false
@@ -61,6 +62,26 @@ struct AddServerView: View {
                             }
                         }
                     }
+                }
+                Section("Icon") {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 62), spacing: 8)], spacing: 8) {
+                        ForEach(ServerIcon.allCases) { option in
+                            Button { icon = option } label: {
+                                VStack(spacing: 4) {
+                                    Image(systemName: option.symbol).font(.title3).frame(height: 26)
+                                    Text(option.label).font(.caption2)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .foregroundStyle(icon == option ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                                .background(icon == option ? AnyShapeStyle(.tint.opacity(0.15)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 12))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(option.label)
+                            .accessibilityAddTraits(icon == option ? .isSelected : [])
+                        }
+                    }
+                    .padding(.vertical, 4)
                 }
                 Section {
                     TextField("Name", text: $name)
@@ -133,6 +154,7 @@ struct AddServerView: View {
         port = String(e.port)
         domain = e.domain
         encrypt = e.encrypt
+        icon = ServerIcon(stored: e.icon)
     }
 
     private func build() -> Server {
@@ -147,6 +169,7 @@ struct AddServerView: View {
             domain: domain.trimmingCharacters(in: .whitespaces),
             share: share.trimmingCharacters(in: CharacterSet(charactersIn: " /\\")),
             encrypt: encrypt,
+            icon: icon.rawValue,
             createdAt: existing?.createdAt ?? .now
         )
     }

@@ -80,4 +80,11 @@ struct StoreTests {
         #expect(try counts() == [0, 0, 0])
         #expect(secrets.get(s.id) == nil)
     }
+
+    @Test func iconIsStored() throws {
+        let model = AppModel(db: try AppDatabase.open(at: nil), secrets: MemorySecrets())
+        let saved = try model.save(Server(id: "", name: "PC", host: "pc", icon: "desktop"), password: nil)
+        let loaded = try model.db.read { try Server.fetchOne($0, key: saved.id) }
+        #expect(loaded?.icon == "desktop")
+    }
 }

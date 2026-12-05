@@ -108,7 +108,7 @@ struct ServerRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "externaldrive.fill")
+            Image(systemName: ServerIcon(stored: server.icon).symbol)
                 .font(.system(size: 15))
                 .foregroundStyle(.primary)
                 .frame(width: 34, height: 34)

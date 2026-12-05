@@ -13,6 +13,7 @@ struct Server: Codable, Hashable, Identifiable, Sendable, FetchableRecord, Persi
     var domain: String = ""
     var share: String = ""
     var encrypt: Bool = false
+    var icon: String = ServerIcon.default.rawValue
     var createdAt: Date = .now
 
     var guest: Bool { username.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -22,6 +23,50 @@ struct Server: Codable, Hashable, Identifiable, Sendable, FetchableRecord, Persi
         return [host, altHost]
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+}
+
+enum ServerIcon: String, CaseIterable, Identifiable, Sendable {
+    case nas, rack, desktop, laptop, mac, drive, router, board, cloud, tv, home
+
+    static let `default` = ServerIcon.nas
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .nas: "NAS"
+        case .rack: "Server"
+        case .desktop: "PC"
+        case .laptop: "Laptop"
+        case .mac: "Mac"
+        case .drive: "Drive"
+        case .router: "Router"
+        case .board: "Pi"
+        case .cloud: "Cloud"
+        case .tv: "TV Box"
+        case .home: "Home"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .nas: "externaldrive.connected.to.line.below"
+        case .rack: "server.rack"
+        case .desktop: "desktopcomputer"
+        case .laptop: "laptopcomputer"
+        case .mac: "macmini"
+        case .drive: "internaldrive"
+        case .router: "wifi.router"
+        case .board: "cpu"
+        case .cloud: "cloud"
+        case .tv: "appletv"
+        case .home: "house"
+        }
+    }
+
+    init(stored: String?) {
+        self = stored.flatMap { ServerIcon(rawValue: $0.lowercased()) } ?? .default
     }
 }
 
