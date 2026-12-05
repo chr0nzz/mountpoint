@@ -31,7 +31,7 @@ object Queue {
                     .setUri(uri)
                     .setMediaMetadata(
                         MediaMetadata.Builder()
-                            .setTitle(title(f.name))
+                            .setDisplayTitle(title(f.name))
                             .setAlbumTitle(folderName)
                             .setArtworkUri(art)
                             .setIsPlayable(true)

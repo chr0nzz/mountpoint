@@ -79,6 +79,7 @@ import dev.xyzlab.mountpoint.data.RemoteFile
 import dev.xyzlab.mountpoint.data.Server
 import dev.xyzlab.mountpoint.media.LyricLine
 import dev.xyzlab.mountpoint.media.Lyrics
+import dev.xyzlab.mountpoint.media.label
 import dev.xyzlab.mountpoint.media.clock
 import dev.xyzlab.mountpoint.smb.RemoteImage
 import dev.xyzlab.mountpoint.transfer.Pick
@@ -239,7 +240,7 @@ fun MiniPlayer(vm: AppViewModel, onOpen: () -> Unit) {
             Row(Modifier.padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Artwork(state.metadata.artworkData ?: state.metadata.artworkUri, Modifier.size(48.dp), 12)
                 Column(Modifier.weight(1f)) {
-                    Text(state.metadata.title?.toString() ?: "", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(state.metadata.label(), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text((state.metadata.artist ?: state.metadata.albumTitle)?.toString() ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 FilledTonalIconButton(onClick = vm.music::toggle, shape = RoundedCornerShape(14.dp)) { Icon(if (state.playing) MpIcons.Pause else MpIcons.Play, if (state.playing) "Pause" else "Play") }
@@ -285,7 +286,7 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Text("${i + 1}", Modifier.width(28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(item.mediaMetadata.title?.toString() ?: "", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (i == state.index) FontWeight.SemiBold else FontWeight.Normal)
+                            Text(item.mediaMetadata.label(), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (i == state.index) FontWeight.SemiBold else FontWeight.Normal)
                         }
                     }
                 }
@@ -295,7 +296,7 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit) {
             }
         }
         Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
-            Text(state.metadata.title?.toString() ?: "", style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(state.metadata.label(), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull(state.metadata.artist?.toString(), state.metadata.albumTitle?.toString()).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             Spacer(Modifier.height(8.dp))

@@ -35,6 +35,8 @@ data class NowPlaying(
     val fraction: Float get() = if (durationMs <= 0) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
 }
 
+fun MediaMetadata.label(): String = (title ?: displayTitle)?.toString() ?: ""
+
 class Music(private val context: Context, private val scope: CoroutineScope) {
     private var future: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
