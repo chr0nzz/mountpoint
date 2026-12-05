@@ -73,4 +73,17 @@ struct SMBTests {
         withShare.share = "Nope"
         await #expect(throws: SMBError.self) { try await smb.test(withShare, secret: "mountpoint-test") }
     }
+
+    @Test(.enabled(if: SMBTests.enabled)) func shareListFailuresDoNotCrash() async throws {
+        let (bad, s) = try make(password: "wrong")
+        await #expect(throws: SMBError.self) { try await bad.shares(s) }
+        let (smb, nowhere) = try make(host: "mountpoint-nowhere.invalid")
+        await #expect(throws: SMBError.self) { try await smb.shares(nowhere) }
+        let (ok, good) = try make()
+        async let a = ok.shares(good)
+        async let b = ok.shares(good)
+        async let c = ok.space(good, share: "Media")
+        let (x, y, _) = try await (a, b, c)
+        #expect(x.count == y.count)
+    }
 }

@@ -90,8 +90,8 @@ actor SMBService {
         throw SMBError.describe(last)
     }
 
-    private func manager(_ server: Server, share: String) async throws -> SMB2Manager {
-        let key = server.id + "/" + share
+    private func manager(_ server: Server, share: String, lane: String = "browse") async throws -> SMB2Manager {
+        let key = server.id + "/" + share + "#" + lane
         if let m = managers[key] { return m }
         let (_, address, m) = try await attempt(server, secret: secrets.get(server.id)) { m in
             try await m.connectShare(name: share, encrypted: server.encrypt)
@@ -101,17 +101,21 @@ actor SMBService {
         return m
     }
 
-    private func retrying<T: Sendable>(_ server: Server, share: String, _ body: (SMB2Manager) async throws -> T) async throws -> T {
+    private func retrying<T: Sendable>(_ server: Server, share: String, lane: String = "browse", _ body: (SMB2Manager) async throws -> T) async throws -> T {
         do {
-            return try await body(try await manager(server, share: share))
+            return try await body(try await manager(server, share: share, lane: lane))
         } catch let e as SMBError {
             throw e
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
-            drop(server.id, share: share)
+            drop(server.id, share: share, lane: lane)
             do {
-                return try await body(try await manager(server, share: share))
+                return try await body(try await manager(server, share: share, lane: lane))
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
-                drop(server.id, share: share)
+                drop(server.id, share: share, lane: lane)
                 throw SMBError.describe(error)
             }
         }
@@ -140,8 +144,8 @@ actor SMBService {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    func list(_ server: Server, _ location: Location) async throws -> [RemoteFile] {
-        try await retrying(server, share: location.share) { m in
+    func list(_ server: Server, _ location: Location, lane: String = "browse") async throws -> [RemoteFile] {
+        try await retrying(server, share: location.share, lane: lane) { m in
             let items = try await m.contentsOfDirectory(atPath: location.path)
             return items.compactMap { item -> RemoteFile? in
                 guard let name = item[.nameKey] as? String, name != ".", name != "..",
@@ -169,7 +173,7 @@ actor SMBService {
     }
 
     func data(_ server: Server, _ location: Location, limit: Int64) async throws -> Data {
-        try await retrying(server, share: location.share) { m in
+        try await retrying(server, share: location.share, lane: "thumbs") { m in
             let attrs = try await m.attributesOfItem(atPath: location.path)
             let size = (attrs[.fileSizeKey] as? NSNumber)?.int64Value ?? 0
             guard size <= limit else { throw SMBError(message: "File is too large") }
@@ -179,8 +183,77 @@ actor SMBService {
         }
     }
 
-    func drop(_ serverId: String, share: String) {
-        if let m = managers.removeValue(forKey: serverId + "/" + share) {
+    func walk(_ server: Server, _ root: Location, includeHidden: Bool = false, limit: Int = 20_000) async throws -> [(String, RemoteFile)] {
+        var out: [(String, RemoteFile)] = []
+        var queue: [(String, String)] = [(root.path, "")]
+        while !queue.isEmpty {
+            try Task.checkCancellation()
+            let (path, relative) = queue.removeFirst()
+            for f in try await list(server, root.with(path: path), lane: "transfer") {
+                if f.hidden && !includeHidden { continue }
+                let rel = relative.isEmpty ? f.name : relative + "/" + f.name
+                if f.isDirectory { queue.append((f.path, rel)) } else { out.append((rel, f)) }
+                if out.count >= limit { throw SMBError(message: "Too many files, over \(limit)") }
+            }
+        }
+        return out
+    }
+
+    func download(_ server: Server, _ location: Location, to url: URL, progress: @escaping @Sendable (Int64) -> Void) async throws {
+        try await retrying(server, share: location.share, lane: "transfer") { m in
+            try? FileManager.default.removeItem(at: url)
+            try await m.downloadItem(atPath: location.path, to: url) { bytes, _ in
+                progress(bytes)
+                return !Task.isCancelled
+            }
+        }
+        try Task.checkCancellation()
+    }
+
+    func upload(_ server: Server, from url: URL, to location: Location, progress: @escaping @Sendable (Int64) -> Void) async throws {
+        do {
+            try await retrying(server, share: location.share, lane: "transfer") { m in
+                try await m.uploadItem(at: url, toPath: location.path) { bytes in
+                    progress(bytes)
+                    return !Task.isCancelled
+                }
+            }
+            try Task.checkCancellation()
+        } catch {
+            try? await delete(server, location)
+            throw error
+        }
+    }
+
+    func exists(_ server: Server, _ location: Location) async throws -> Bool {
+        try await retrying(server, share: location.share, lane: "transfer") { m in
+            do {
+                _ = try await m.attributesOfItem(atPath: location.path)
+                return true
+            } catch {
+                let ns = error as NSError
+                if ns.domain == NSPOSIXErrorDomain, ns.code == Int(POSIXErrorCode.ENOENT.rawValue) { return false }
+                throw error
+            }
+        }
+    }
+
+    func mkdirs(_ server: Server, _ location: Location) async throws {
+        var path = ""
+        for part in location.path.split(separator: "/") {
+            path = try RemotePath.join(path, String(part))
+            let current = location.with(path: path)
+            if try await exists(server, current) { continue }
+            try await retrying(server, share: location.share, lane: "transfer") { m in try await m.createDirectory(atPath: current.path) }
+        }
+    }
+
+    func delete(_ server: Server, _ location: Location) async throws {
+        try await retrying(server, share: location.share, lane: "transfer") { m in try await m.removeItem(atPath: location.path) }
+    }
+
+    func drop(_ serverId: String, share: String, lane: String = "browse") {
+        if let m = managers.removeValue(forKey: serverId + "/" + share + "#" + lane) {
             Task { try? await m.disconnectShare() }
         }
     }
