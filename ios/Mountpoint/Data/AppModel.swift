@@ -22,6 +22,7 @@ final class AppModel {
     let secrets: SecretStore
     let smb: SMBService
     let discovery = Discovery()
+    let transfers: TransferManager
 
     private(set) var servers: [Server] = []
     private(set) var favorites: [Favorite] = []
@@ -38,10 +39,20 @@ final class AppModel {
         self.db = db
         self.secrets = secrets
         self.smb = SMBService(secrets: secrets)
+        self.transfers = TransferManager(smb: smb, db: db)
         observe()
     }
 
     static func live() -> AppModel {
+        #if DEBUG
+        if let target = ProcessInfo.processInfo.environment["MOUNTPOINT_UITEST_SERVER"] {
+            let db = try! AppDatabase.open(at: nil)
+            let parts = target.split(separator: ":")
+            let model = AppModel(db: db, secrets: KeychainStore(service: "dev.xyzlab.mountpoint.uitests"))
+            _ = try? model.save(Server(id: "uitest", name: "Test NAS", host: String(parts[0]), port: Int(parts.last ?? "445") ?? 445, username: "tester"), password: "mountpoint-test")
+            return model
+        }
+        #endif
         let db = (try? AppDatabase.open(at: AppDatabase.defaultURL)) ?? (try! AppDatabase.open(at: nil))
         return AppModel(db: db, secrets: KeychainStore())
     }
@@ -101,6 +112,7 @@ final class AppModel {
     }
 
     func delete(_ id: String) {
+        for file in transfers.offline where file.serverId == id { transfers.removeOffline(file) }
         secrets.remove(id)
         _ = try? db.write { try Server.deleteOne($0, key: id) }
         status[id] = nil
