@@ -27,6 +27,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import java.util.UUID
 
+data class Selection(val server: Server, val location: Location, val file: RemoteFile)
+
 sealed interface Status {
     data object Checking : Status
     data class Online(val address: String, val space: Space?) : Status
@@ -52,6 +54,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _status = MutableStateFlow<Map<String, Status>>(emptyMap())
     val status: StateFlow<Map<String, Status>> = _status.asStateFlow()
 
+    private val _selection = MutableStateFlow<Selection?>(null)
+    val selection: StateFlow<Selection?> = _selection.asStateFlow()
+
+    fun select(selection: Selection?) {
+        _selection.value = selection
+    }
+
     fun updateSettings(change: (Settings) -> Settings) {
         viewModelScope.launch {
             mp.settings.update(change)
@@ -76,7 +85,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun check(server: Server) {
         _status.update { it + (server.id to Status.Checking) }
         val result = runCatching {
-            if (server.share.isNotBlank()) mp.pool.space(server, server.share) else { mp.pool.shares(server); null }
+            if (server.share.isNotBlank()) mp.pool.space(server, server.share)
+            else mp.pool.shares(server).firstOrNull()?.let { runCatching { mp.pool.space(server, it.name) }.getOrNull() }
         }
         _status.update {
             it + (server.id to result.fold(
