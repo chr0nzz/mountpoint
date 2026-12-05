@@ -42,6 +42,8 @@ enum Accent: String, CaseIterable, Identifiable, Sendable {
     init(stored: String?) {
         self = stored.flatMap(Accent.init(rawValue:)) ?? .default
     }
+
+    var iconName: String? { self == .default ? nil : "AppIcon-\(rawValue.capitalized)" }
 }
 
 enum ThemeMode: String, CaseIterable, Identifiable, Sendable {

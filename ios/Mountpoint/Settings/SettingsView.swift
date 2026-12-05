@@ -5,6 +5,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.accent, store: AppGroup.defaults) private var accent = Accent.default.rawValue
     @AppStorage(Prefs.fileColors, store: AppGroup.defaults) private var fileColors = true
     @AppStorage(Prefs.showHidden, store: AppGroup.defaults) private var showHidden = false
+    @AppStorage(Prefs.matchIcon, store: AppGroup.defaults) private var matchIcon = true
 
     var body: some View {
         NavigationStack {
@@ -45,6 +46,7 @@ struct SettingsView: View {
                     }
                     .padding(.vertical, 6)
                     Toggle("Colour-Coded File Types", isOn: $fileColors)
+                    Toggle("Match App Icon", isOn: $matchIcon)
                 }
                 Section("Files") {
                     Toggle("Show Hidden Files", isOn: $showHidden)
@@ -56,6 +58,8 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .onChange(of: accent) { AppIconSwitcher.apply(accent: Accent(stored: accent), match: matchIcon) }
+            .onChange(of: matchIcon) { AppIconSwitcher.apply(accent: Accent(stored: accent), match: matchIcon) }
         }
     }
 }

@@ -24,4 +24,10 @@ struct AccentTests {
         #expect(FileKind.other.hex == nil)
         #expect(FileKind.image.hex != nil)
     }
+
+    @Test func iconNamesMatchAssetSets() {
+        #expect(Accent.mint.iconName == nil)
+        #expect(Accent.graphite.iconName == "AppIcon-Graphite")
+        #expect(Set(Accent.allCases.compactMap(\.iconName)).count == 7)
+    }
 }

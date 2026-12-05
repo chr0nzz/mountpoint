@@ -57,6 +57,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.xyzlab.mountpoint
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: AppIcon-Blue AppIcon-Indigo AppIcon-Violet AppIcon-Coral AppIcon-Amber AppIcon-Lime AppIcon-Graphite
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
     dependencies:

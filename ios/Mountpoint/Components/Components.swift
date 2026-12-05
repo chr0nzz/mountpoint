@@ -15,6 +15,7 @@ enum Prefs {
     static let sort = "sort"
     static let descending = "descending"
     static let view = "view"
+    static let matchIcon = "matchIcon"
 }
 
 struct KindTile: View {
@@ -128,4 +129,14 @@ struct EmptyState: View {
 
 extension Date {
     var short: String { formatted(date: .abbreviated, time: .omitted) }
+}
+
+@MainActor
+enum AppIconSwitcher {
+    static func apply(accent: Accent, match: Bool) {
+        let wanted = match ? accent.iconName : nil
+        let app = UIApplication.shared
+        guard app.supportsAlternateIcons, app.alternateIconName != wanted else { return }
+        app.setAlternateIconName(wanted) { _ in }
+    }
 }
