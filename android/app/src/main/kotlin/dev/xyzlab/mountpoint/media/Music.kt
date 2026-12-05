@@ -1,0 +1,117 @@
+package dev.xyzlab.mountpoint.media
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+data class NowPlaying(
+    val item: MediaItem? = null,
+    val metadata: MediaMetadata = MediaMetadata.EMPTY,
+    val playing: Boolean = false,
+    val buffering: Boolean = false,
+    val positionMs: Long = 0,
+    val durationMs: Long = 0,
+    val index: Int = 0,
+    val count: Int = 0,
+    val shuffle: Boolean = false,
+    val repeat: Int = Player.REPEAT_MODE_OFF,
+    val error: String? = null,
+) {
+    val active: Boolean get() = item != null
+    val fraction: Float get() = if (durationMs <= 0) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+}
+
+class Music(private val context: Context, private val scope: CoroutineScope) {
+    private var future: ListenableFuture<MediaController>? = null
+    private var controller: MediaController? = null
+    private var ticker: Job? = null
+    private val _state = MutableStateFlow(NowPlaying())
+    val state: StateFlow<NowPlaying> = _state.asStateFlow()
+    private val _queue = MutableStateFlow<List<MediaItem>>(emptyList())
+    val queue: StateFlow<List<MediaItem>> = _queue.asStateFlow()
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) = publish(player)
+    }
+
+    fun connect(then: (MediaController) -> Unit = {}) {
+        controller?.let { then(it); return }
+        val f = future ?: MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).buildAsync().also { future = it }
+        f.addListener({
+            val c = runCatching { f.get() }.getOrNull() ?: return@addListener
+            if (controller == null) {
+                controller = c
+                c.addListener(listener)
+                publish(c)
+                ticker = scope.launch {
+                    while (isActive) {
+                        controller?.let { if (it.isPlaying) publish(it) }
+                        delay(500)
+                    }
+                }
+            }
+            then(c)
+        }, MoreExecutors.directExecutor())
+    }
+
+    private fun publish(p: Player) {
+        val items = (0 until p.mediaItemCount).map { p.getMediaItemAt(it) }
+        if (items != _queue.value) _queue.value = items
+        _state.value = NowPlaying(
+            item = p.currentMediaItem,
+            metadata = p.mediaMetadata,
+            playing = p.isPlaying,
+            buffering = p.playbackState == Player.STATE_BUFFERING,
+            positionMs = p.currentPosition.coerceAtLeast(0),
+            durationMs = p.duration.takeIf { it > 0 } ?: 0,
+            index = p.currentMediaItemIndex,
+            count = p.mediaItemCount,
+            shuffle = p.shuffleModeEnabled,
+            repeat = p.repeatMode,
+            error = p.playerError?.let { "Can't play this file" },
+        )
+    }
+
+    fun play(items: List<MediaItem>, start: Int) = connect { c ->
+        c.setMediaItems(items, start.coerceIn(0, (items.size - 1).coerceAtLeast(0)), 0)
+        c.prepare()
+        c.play()
+    }
+
+    fun toggle() = connect { if (it.isPlaying) it.pause() else { if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.play() } }
+    fun next() = connect { it.seekToNext() }
+    fun previous() = connect { it.seekToPrevious() }
+    fun seek(ms: Long) = connect { it.seekTo(ms); publish(it) }
+    fun jump(index: Int) = connect { it.seekTo(index, 0); it.play() }
+    fun shuffle() = connect { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+    fun repeat() = connect {
+        it.repeatMode = when (it.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+    fun stop() = connect { it.stop(); it.clearMediaItems() }
+
+    fun release() {
+        ticker?.cancel()
+        controller?.removeListener(listener)
+        future?.let { MediaController.releaseFuture(it) }
+        future = null
+        controller = null
+    }
+}
