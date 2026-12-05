@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,6 +57,7 @@ import dev.xyzlab.mountpoint.ui.components.Tile
 import dev.xyzlab.mountpoint.ui.components.UsageBar
 import dev.xyzlab.mountpoint.ui.components.groupShape
 import dev.xyzlab.mountpoint.ui.icons.MpIcons
+import dev.xyzlab.mountpoint.ui.icons.ServerIcon
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -72,6 +74,7 @@ fun BrowseScreen(
     val favorites by vm.favorites.collectAsState()
     val query = rememberTextFieldState()
     var menuFor by remember { mutableStateOf<String?>(null) }
+    var favMenu by remember { mutableStateOf<Long?>(null) }
     var confirmDelete by remember { mutableStateOf<Server?>(null) }
 
     LaunchedEffect(servers.map { it.id }) { vm.refreshStatus() }
@@ -111,7 +114,7 @@ fun BrowseScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            Tile(MpIcons.Server, MaterialTheme.colorScheme.onSurface, filled = false)
+                            Tile(ServerIcon.of(s.icon).vector, MaterialTheme.colorScheme.onSurface, filled = false)
                             Column(Modifier.weight(1f)) {
                                 Text(s.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
@@ -147,15 +150,36 @@ fun BrowseScreen(
             }
             if (shownFavs.isNotEmpty()) {
                 item { SectionLabel("Favourites") }
-                item {
-                    FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        shownFavs.forEach { f ->
-                            AssistChip(
-                                onClick = { onOpen(f.location) },
-                                label = { Text(f.name) },
-                                leadingIcon = { Icon(MpIcons.Folder, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) },
-                            )
+                items(shownFavs.chunked(2), key = { row -> row.joinToString { it.id.toString() } }) { row ->
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { f ->
+                            val server = servers.firstOrNull { it.id == f.serverId }
+                            val st = status[f.serverId]
+                            Box(Modifier.weight(1f)) {
+                                Column(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                                        .combinedClickable(onClick = { onOpen(f.location) }, onLongClick = { favMenu = f.id })
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Tile(MpIcons.Folder, MaterialTheme.colorScheme.primary)
+                                        Spacer(Modifier.weight(1f))
+                                        StatusDot(when (st) { is Status.Online -> true; is Status.Offline -> false; else -> null })
+                                    }
+                                    Column {
+                                        Text(f.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(server?.name ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(f.location.crumbs.dropLast(1).joinToString(" › ").ifEmpty { "Whole share" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                DropdownMenu(expanded = favMenu == f.id, onDismissRequest = { favMenu = null }) {
+                                    DropdownMenuItem(text = { Text("Remove from favourites") }, leadingIcon = { Icon(MpIcons.Heart, null) }, onClick = { favMenu = null; vm.toggleFavorite(f.location) })
+                                }
+                            }
                         }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }
