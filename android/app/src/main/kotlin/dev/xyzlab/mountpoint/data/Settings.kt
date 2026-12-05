@@ -28,6 +28,7 @@ class SettingsStore(private val context: Context) {
         val accent = stringPreferencesKey("accent")
         val dynamic = booleanPreferencesKey("dynamic")
         val fileColors = booleanPreferencesKey("fileColors")
+        val matchIcon = booleanPreferencesKey("matchIcon")
         val hidden = booleanPreferencesKey("hidden")
         val sort = stringPreferencesKey("sort")
         val descending = booleanPreferencesKey("descending")
@@ -42,6 +43,7 @@ class SettingsStore(private val context: Context) {
             accent = Accent.of(p[K.accent]),
             dynamicColor = p[K.dynamic] ?: false,
             fileColors = p[K.fileColors] ?: true,
+            matchIcon = p[K.matchIcon] ?: true,
         ),
         showHidden = p[K.hidden] ?: false,
         sort = SortOrder.entries.firstOrNull { it.name == p[K.sort] } ?: SortOrder.Name,
@@ -56,6 +58,7 @@ class SettingsStore(private val context: Context) {
             p[K.accent] = s.appearance.accent.name
             p[K.dynamic] = s.appearance.dynamicColor
             p[K.fileColors] = s.appearance.fileColors
+            p[K.matchIcon] = s.appearance.matchIcon
             p[K.hidden] = s.showHidden
             p[K.sort] = s.sort.name
             p[K.descending] = s.descending

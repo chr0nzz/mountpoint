@@ -36,4 +36,5 @@ data class Appearance(
     val accent: Accent = Accent.Default,
     val dynamicColor: Boolean = false,
     val fileColors: Boolean = true,
+    val matchIcon: Boolean = true,
 )

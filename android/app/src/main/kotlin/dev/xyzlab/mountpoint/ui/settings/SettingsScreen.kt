@@ -94,6 +94,9 @@ fun SettingsScreen(vm: AppViewModel) {
                     }
                 }
             }
+            Card {
+                SwitchRow("Match app icon", "Use the accent colour for the icon", a.matchIcon) { v -> vm.updateSettings { it.copy(appearance = it.appearance.copy(matchIcon = v)) } }
+            }
             SectionLabel("Files")
             Card {
                 SwitchRow("Colour-coded file types", null, a.fileColors) { v -> vm.updateSettings { it.copy(appearance = it.appearance.copy(fileColors = v)) } }
