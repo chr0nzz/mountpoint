@@ -8,7 +8,7 @@ options:
 packages:
   AMSMB2:
     url: https://github.com/amosavian/AMSMB2
-    revision: 8d8e19ebeaf71cca1f66b3689034b58ba333c44f
+    revision: c433f7b24f46e86f4f5be5c87a2fb9cf9ded3948
   GRDB:
     url: https://github.com/groue/GRDB.swift
     exactVersion: 7.12.1
@@ -47,6 +47,7 @@ targets:
         NSBonjourServices: [_smb._tcp]
         NSPhotoLibraryAddUsageDescription: Mountpoint saves the photos and videos you choose to your library.
         UIBackgroundModes: [audio]
+        BGTaskSchedulerPermittedIdentifiers: [dev.xyzlab.mountpoint.transfers.*]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
         UILaunchScreen:
@@ -98,11 +99,23 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: dev.xyzlab.mountpoint.tests
+  MountpointUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Mountpoint
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: dev.xyzlab.mountpoint.uitests
+        TEST_TARGET_NAME: Mountpoint
 schemes:
   Mountpoint:
     build:
       targets:
         Mountpoint: all
         MountpointTests: [test]
+        MountpointUITests: [test]
     test:
-      targets: [MountpointTests]
+      targets: [MountpointTests, MountpointUITests]
