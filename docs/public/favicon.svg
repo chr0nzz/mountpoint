@@ -1,8 +1,51 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1200"><rect width="1200" height="1200" rx="270" fill="#DCC9FF"/><path fill="#4B2A8A" d="M370 272H500Q530 272 548 292L580 326Q594 340 614 340H830Q900 340 900 410V730Q900 800 830 800H370Q300 800 300 730V342Q300 272 370 272Z"/>
-<path fill="#ffffff" d="M345 434Q345 386 390 386H810Q855 386 855 434Q838 424 810 424H390Q362 424 345 434Z"/>
-<g stroke="#ffffff" stroke-width="36" stroke-linecap="round">
-<path d="M403 599V617M469 584V637M535 540V683M600 572V650M666 540V683M731 568V650M797 599V617"/>
-</g>
-<path fill="#4B2A8A" d="M581 790H619V860H581Z"/>
-<circle fill="#4B2A8A" cx="600" cy="898" r="50"/>
-<path stroke="#4B2A8A" stroke-width="36" stroke-linecap="round" d="M435 898H765"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  
+  <rect x="0" y="0" rx="230" ry="230" fill="#DCC9FF" />
+
+  
+  <rect x="494" y="656" width="36" height="90" fill="#4B2A8A" />
+  <rect x="355" y="732" width="314" height="32" rx="16" ry="16" fill="#4B2A8A" />
+  <circle cx="512" cy="748" r="42" fill="#4B2A8A" />
+
+  
+  <path d="M 314 234
+       H 426
+       C 444 234 456 244 468 258
+       L 484 276
+       C 494 287 506 292 522 292
+       H 710
+       C 742 292 768 318 768 350
+       V 610
+       C 768 642 742 668 710 668
+       H 314
+       C 282 668 256 642 256 610
+       V 292
+       C 256 260 282 234 314 234 Z" fill="#4B2A8A" />
+
+  
+  <path d="M 294 366
+       C 294 345 311 330 332 330
+       H 692
+       C 713 330 730 345 730 366
+       C 722 362 710 360 694 360
+       H 330
+       C 314 360 302 362 294 366 Z" fill="#FFFFFF" />
+
+  
+  <g fill="#FFFFFF">
+    
+    <rect x="328" y="489" width="32" height="38" rx="16" ry="16" />
+    
+    <rect x="384" y="472" width="32" height="72" rx="16" ry="16" />
+    
+    <rect x="440" y="435" width="32" height="146" rx="16" ry="16" />
+    
+    <rect x="496" y="462" width="32" height="92" rx="16" ry="16" />
+    
+    <rect x="552" y="435" width="32" height="146" rx="16" ry="16" />
+    
+    <rect x="608" y="462" width="32" height="92" rx="16" ry="16" />
+    
+    <rect x="664" y="489" width="32" height="38" rx="16" ry="16" />
+  </g>
+</svg>
