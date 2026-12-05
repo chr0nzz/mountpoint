@@ -5,6 +5,13 @@ options:
   developmentLanguage: en
   deploymentTarget:
     iOS: "26.0"
+packages:
+  AMSMB2:
+    url: https://github.com/amosavian/AMSMB2
+    exactVersion: 4.0.3
+  GRDB:
+    url: https://github.com/groue/GRDB.swift
+    exactVersion: 7.12.1
 settings:
   base:
     DEVELOPMENT_TEAM: 8QCK35QCDX
@@ -54,6 +61,8 @@ targets:
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
     dependencies:
       - target: MountpointWidgets
+      - package: AMSMB2
+      - package: GRDB
   MountpointWidgets:
     type: app-extension
     platform: iOS
