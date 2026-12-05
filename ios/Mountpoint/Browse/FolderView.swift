@@ -206,9 +206,9 @@ struct FolderView: View {
         }
         if f.isDirectory {
             path.append(.folder(loc))
-        } else {
-            model.touch(loc, isDirectory: false)
-            info = f
+        } else if let server = model.server(loc.serverId) {
+            let siblings = loc.parent == location ? ((try? result?.get()) ?? []) : [f]
+            model.open(server, loc, f, siblings: siblings)
         }
     }
 

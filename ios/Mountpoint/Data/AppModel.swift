@@ -23,6 +23,12 @@ final class AppModel {
     let smb: SMBService
     let discovery = Discovery()
     let transfers: TransferManager
+    let media: MediaServer
+    let music: MusicPlayer
+    var opened: OpenRequest?
+    var showMusic = false
+    var quickLook: URL?
+    var preparing: String?
 
     private(set) var servers: [Server] = []
     private(set) var favorites: [Favorite] = []
@@ -40,6 +46,8 @@ final class AppModel {
         self.secrets = secrets
         self.smb = SMBService(secrets: secrets)
         self.transfers = TransferManager(smb: smb, db: db)
+        self.media = MediaServer(smb: smb)
+        self.music = MusicPlayer(smb: smb, server: media)
         observe()
     }
 
@@ -144,6 +152,35 @@ final class AppModel {
                 ?? Recent(id: nil, serverId: location.serverId, share: location.share, path: location.path, name: location.name, isDirectory: isDirectory)
             r.openedAt = .now
             try r.save(db)
+        }
+    }
+
+    func open(_ server: Server, _ location: Location, _ file: RemoteFile, siblings: [RemoteFile]) {
+        touch(location, isDirectory: false)
+        let folder = location.parent ?? location.with(path: "")
+        switch file.kind {
+        case .image, .video:
+            opened = OpenRequest(server: server, location: location, file: file, siblings: siblings.isEmpty ? [file] : siblings)
+        case .audio:
+            music.play(folder: folder, files: siblings.isEmpty ? [file] : siblings, start: file, server: server)
+            showMusic = true
+        default:
+            preview(server, location, file)
+        }
+    }
+
+    private func preview(_ server: Server, _ location: Location, _ file: RemoteFile) {
+        preparing = file.name
+        Task {
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("preview", isDirectory: true)
+            try? FileManager.default.removeItem(at: dir)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let url = dir.appendingPathComponent(file.name)
+            do {
+                try await smb.download(server, location, to: url) { _ in }
+                if preparing == file.name { quickLook = url }
+            } catch {}
+            preparing = nil
         }
     }
 

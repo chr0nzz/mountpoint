@@ -1,7 +1,11 @@
+import QuickLook
 import SwiftUI
 
 struct RootView: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
+        @Bindable var model = model
         TabView {
             Tab("Browse", systemImage: "folder") { BrowseView() }
             Tab("Recents", systemImage: "clock") { RecentsView() }
@@ -10,6 +14,45 @@ struct RootView: View {
             Tab(role: .search) { SearchView() }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        .modifier(PlayerAccessory(active: model.music.active) { model.showMusic = true })
         .modifier(ExportHost())
+        .fullScreenCover(item: $model.opened) { request in
+            Group {
+                if request.file.kind == .video {
+                    VideoPlayerView(request: request)
+                } else {
+                    PhotoViewer(request: request).modifier(ExportHost())
+                }
+            }
+            .environment(model)
+        }
+        .sheet(isPresented: $model.showMusic) { MusicView().environment(model) }
+        .quickLookPreview($model.quickLook)
+        .overlay(alignment: .top) {
+            if let name = model.preparing {
+                Label("Opening \(name)", systemImage: "arrow.down.circle")
+                    .font(.footnote.weight(.semibold))
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .glassEffect(.regular, in: .capsule)
+                    .padding(.top, 4)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.default, value: model.preparing)
+    }
+}
+
+struct PlayerAccessory: ViewModifier {
+    var active: Bool
+    var open: () -> Void
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.1, *) {
+            content.tabViewBottomAccessory(isEnabled: active) { MiniPlayer(open: open) }
+        } else if active {
+            content.tabViewBottomAccessory { MiniPlayer(open: open) }
+        } else {
+            content
+        }
     }
 }
