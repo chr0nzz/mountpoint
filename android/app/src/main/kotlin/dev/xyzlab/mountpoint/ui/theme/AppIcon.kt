@@ -5,6 +5,45 @@ import android.content.Context
 import android.content.pm.PackageManager
 
 object AppIcon {
+    fun hueSat(argb: Int): Pair<Float, Float> {
+        val r = (argb shr 16 and 0xFF) / 255f
+        val g = (argb shr 8 and 0xFF) / 255f
+        val b = (argb and 0xFF) / 255f
+        val max = maxOf(r, g, b)
+        val min = minOf(r, g, b)
+        val d = max - min
+        val sat = if (max == 0f) 0f else d / max
+        if (d == 0f) return 0f to sat
+        val h = when (max) {
+            r -> 60f * (((g - b) / d) % 6f)
+            g -> 60f * ((b - r) / d + 2f)
+            else -> 60f * ((r - g) / d + 4f)
+        }
+        return (if (h < 0) h + 360f else h) to sat
+    }
+
+    fun nearest(argb: Int): Accent {
+        val (hue, sat) = hueSat(argb)
+        if (sat < 0.18f) return Accent.Graphite
+        return Accent.entries.filter { it != Accent.Graphite }.minBy { accent ->
+            val c = accent.light
+            val other = hueSat((0xFF shl 24) or ((c.red * 255).toInt() shl 16) or ((c.green * 255).toInt() shl 8) or (c.blue * 255).toInt()).first
+            val d = kotlin.math.abs(hue - other)
+            minOf(d, 360f - d)
+        }
+    }
+
+    fun wallpaperAccent(context: Context): Accent = nearest(context.getColor(android.R.color.system_accent1_500))
+
+    fun sync(context: Context, appearance: Appearance) {
+        val accent = when {
+            !appearance.matchIcon -> Accent.Default
+            appearance.dynamicColor -> wallpaperAccent(context)
+            else -> appearance.accent
+        }
+        apply(context, accent)
+    }
+
     fun alias(accent: Accent) = "dev.xyzlab.mountpoint.Launcher${accent.name}"
 
     fun current(context: Context): Accent? = Accent.entries.firstOrNull {

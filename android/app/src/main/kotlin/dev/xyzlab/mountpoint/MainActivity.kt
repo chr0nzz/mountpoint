@@ -57,6 +57,11 @@ fun Location.route() = FolderRoute(serverId, share, path)
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
 
+    override fun onStop() {
+        super.onStop()
+        vm.syncIcon()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)

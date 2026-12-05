@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import dev.xyzlab.mountpoint.ui.theme.Accent
 import dev.xyzlab.mountpoint.ui.theme.AppIcon
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -56,8 +55,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun updateSettings(change: (Settings) -> Settings) {
         viewModelScope.launch {
             mp.settings.update(change)
-            val a = mp.settings.settings.first().appearance
-            AppIcon.apply(getApplication(), if (a.matchIcon) a.accent else Accent.Default)
+            AppIcon.sync(getApplication(), mp.settings.settings.first().appearance)
         }
     }
 
@@ -173,6 +171,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearSearch() {
         searchJob?.cancel()
         _search.value = SearchState()
+    }
+
+    fun syncIcon() {
+        viewModelScope.launch { AppIcon.sync(getApplication(), mp.settings.settings.first().appearance) }
     }
 
     fun startDiscovery() = mp.discovery.start()
