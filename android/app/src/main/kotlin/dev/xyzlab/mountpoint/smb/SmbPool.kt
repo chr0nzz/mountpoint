@@ -53,6 +53,9 @@ class RemoteStream(val size: Long, private val stream: InputStream, private val 
 class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 6) {
     private val plain = SMBClient(config(false, connectSeconds))
     private val encrypted = SMBClient(config(true, connectSeconds))
+    private val probePlain = SMBClient(config(false, connectSeconds))
+    private val probeEncrypted = SMBClient(config(true, connectSeconds))
+    private val probeLocks = ConcurrentHashMap<String, Mutex>()
     private val live = ConcurrentHashMap<String, Live>()
     private val preferred = ConcurrentHashMap<String, String>()
     private val locks = ConcurrentHashMap<String, Mutex>()
@@ -76,15 +79,20 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
         AuthenticationContext(server.username.trim(), (secret ?: "").toCharArray(), server.domain.trim().ifEmpty { null })
     }
 
-    private fun open(server: Server, secret: String?): Live {
-        val client = if (server.encrypt) encrypted else plain
+    private fun open(server: Server, secret: String?, probe: Boolean = false): Live {
+        val client = when {
+            probe && server.encrypt -> probeEncrypted
+            probe -> probePlain
+            server.encrypt -> encrypted
+            else -> plain
+        }
         var last: Throwable? = null
         for (address in AddressOrder.candidates(server.addresses, preferred[server.id])) {
             try {
                 val connection = client.connect(address, server.port)
                 try {
                     val session = connection.authenticate(auth(server, secret))
-                    preferred[server.id] = address
+                    if (!server.id.startsWith("probe-")) preferred[server.id] = address
                     return Live(connection, session, address)
                 } catch (e: Exception) {
                     runCatching { connection.close() }
@@ -118,17 +126,30 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
         live.shares[name]?.takeIf { it.isConnected } ?: (live.session.connectShare(name) as? DiskShare
             ?: throw SmbException("$name is not a file share")).also { live.shares[name] = it }
 
-    suspend fun test(server: Server, secret: String?): String = withContext(Dispatchers.IO) {
-        val probe = open(server.copy(id = "probe-" + server.id), secret)
+    private suspend fun <T> probing(server: Server, secret: String?, block: (Live) -> T): T =
+        probeLocks.getOrPut(server.host + ":" + server.port) { Mutex() }.withLock {
+            withContext(Dispatchers.IO) {
+                val l = open(server.copy(id = "probe-" + server.id), secret, probe = true)
+                try {
+                    block(l)
+                } finally {
+                    runCatching { l.session.close() }
+                    runCatching { l.connection.close(true) }
+                }
+            }
+        }
+
+    suspend fun test(server: Server, secret: String?): String = probing(server, secret) { probe ->
         try {
             if (server.share.isNotBlank()) (probe.session.connectShare(server.share.trim()) as? DiskShare)?.close()
-            probe.address
-        } finally {
-            runCatching { probe.connection.close() }
+        } catch (e: Exception) {
+            throw SmbException(describe(e), e)
         }
+        probe.address
     }
 
-    suspend fun shares(server: Server): List<ShareEntry> = retrying(server) { l ->
+    suspend fun shares(server: Server): List<ShareEntry> = probing(server, password(server.id)) { l ->
+        preferred[server.id] = l.address
         try {
             val transport = SMBTransportFactories.SRVSVC.getTransport(l.session)
             ServerService(transport).shares1
@@ -136,7 +157,7 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
                 .map { ShareEntry(it.netName, it.remark ?: "") }
                 .sortedBy { it.name.lowercase() }
         } catch (e: Exception) {
-            throw e
+            throw SmbException(describe(e), e)
         } catch (e: LinkageError) {
             throw SmbException("The server sent a share list this app can't read", e)
         }

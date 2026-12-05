@@ -2,6 +2,7 @@ package dev.xyzlab.mountpoint.smb
 
 import dev.xyzlab.mountpoint.data.Location
 import dev.xyzlab.mountpoint.data.Server
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -41,13 +42,23 @@ class SmbPoolTest {
     }
 
     @Test
+    fun listsSharesAgainAndInParallel() = runBlocking<Unit> {
+        val s = server("ok")
+        repeat(3) { assertTrue(pool.shares(s).isNotEmpty()) }
+        val results = (1..4).map { async(kotlinx.coroutines.Dispatchers.IO) { pool.shares(s).size } }.map { it.await() }
+        assertTrue(results.all { it == results.first() })
+        pool.list(s, Location("ok", "Media"))
+        assertTrue(pool.shares(s).isNotEmpty())
+    }
+
+    @Test
     fun listsFoldersAndMarksHiddenFiles() = runBlocking<Unit> {
         val root = pool.list(server("ok"), Location("ok", "Photos"))
         assertTrue(root.single { it.name == "Banff" }.isDirectory)
         assertTrue(root.single { it.name == ".hidden" }.hidden)
         val banff = pool.list(server("ok"), Location("ok", "Photos", "Banff"))
         assertEquals(listOf("IMG_0001.jpg", "IMG_0002.jpg", "IMG_0003.jpg", "clip.mov"), banff.map { it.name }.sorted())
-        assertEquals(2048L, banff.first { it.name == "IMG_0001.jpg" }.size)
+        assertEquals(java.io.File("../../testing/samba/fixtures/IMG_0001.jpg").length(), banff.first { it.name == "IMG_0001.jpg" }.size)
         assertEquals("Banff/clip.mov", banff.first { it.name == "clip.mov" }.path)
     }
 
