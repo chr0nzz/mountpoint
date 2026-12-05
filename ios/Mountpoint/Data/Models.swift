@@ -126,6 +126,20 @@ struct Location: Codable, Hashable, Sendable {
 enum RemotePath {
     struct BadName: Error {}
 
+    static func uniqueName(_ name: String, taken: (String) -> Bool) -> String {
+        guard taken(name) else { return name }
+        let ns = name as NSString
+        let ext = ns.pathExtension
+        let base = ext.isEmpty || name.hasPrefix(".") && ns.deletingPathExtension.isEmpty ? name : ns.deletingPathExtension
+        let suffix = base == name ? "" : "." + ext
+        var i = 1
+        while true {
+            let candidate = "\(base) (\(i))\(suffix)"
+            if !taken(candidate) { return candidate }
+            i += 1
+        }
+    }
+
     static func join(_ parent: String, _ name: String) throws -> String {
         guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains("\\") else { throw BadName() }
         return parent.isEmpty ? name : parent + "/" + name
@@ -202,5 +216,42 @@ enum Listing {
 
     static func size(_ bytes: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: bytes, countStyle: .decimal)
+    }
+}
+
+struct OfflineFile: Codable, Hashable, Identifiable, Sendable, FetchableRecord, MutablePersistableRecord {
+    static let databaseTableName = "offline"
+
+    var id: Int64?
+    var serverId: String
+    var share: String
+    var path: String
+    var name: String
+    var size: Int64
+    var modified: Date
+    var localPath: String
+    var savedAt: Date = .now
+
+    var location: Location { Location(serverId: serverId, share: share, path: path) }
+
+    mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
+}
+
+struct TransferRecord: Codable, Hashable, Identifiable, Sendable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "transfers"
+
+    var id: String
+    var title: String
+    var detail: String
+    var ok: Bool
+    var bytes: Int64
+    var finishedAt: Date = .now
+}
+
+extension Location {
+    func with(path: String) -> Location {
+        var copy = self
+        copy.path = path
+        return copy
     }
 }

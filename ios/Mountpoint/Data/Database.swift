@@ -41,6 +41,28 @@ enum AppDatabase {
                 t.add(column: "icon", .text).notNull().defaults(to: "nas")
             }
         }
+        m.registerMigration("v3") { db in
+            try db.create(table: "offline") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("serverId", .text).notNull().references("servers", onDelete: .cascade)
+                t.column("share", .text).notNull()
+                t.column("path", .text).notNull()
+                t.column("name", .text).notNull()
+                t.column("size", .integer).notNull()
+                t.column("modified", .datetime).notNull()
+                t.column("localPath", .text).notNull()
+                t.column("savedAt", .datetime).notNull()
+                t.uniqueKey(["serverId", "share", "path"])
+            }
+            try db.create(table: "transfers") { t in
+                t.primaryKey("id", .text)
+                t.column("title", .text).notNull()
+                t.column("detail", .text).notNull()
+                t.column("ok", .boolean).notNull()
+                t.column("bytes", .integer).notNull()
+                t.column("finishedAt", .datetime).notNull()
+            }
+        }
         return m
     }
 
