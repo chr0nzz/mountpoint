@@ -63,6 +63,14 @@ enum AppDatabase {
                 t.column("finishedAt", .datetime).notNull()
             }
         }
+        m.registerMigration("v4") { db in
+            try db.create(table: "positions") { t in
+                t.primaryKey("key", .text)
+                t.column("positionMs", .integer).notNull()
+                t.column("durationMs", .integer).notNull()
+                t.column("updatedAt", .datetime).notNull()
+            }
+        }
         return m
     }
 

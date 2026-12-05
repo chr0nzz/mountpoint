@@ -183,6 +183,21 @@ actor SMBService {
         }
     }
 
+    func size(_ server: Server, _ location: Location) async throws -> Int64 {
+        try await retrying(server, share: location.share, lane: "media") { m in
+            let attrs = try await m.attributesOfItem(atPath: location.path)
+            return (attrs[.fileSizeKey] as? NSNumber)?.int64Value ?? 0
+        }
+    }
+
+    func read(_ server: Server, _ location: Location, offset: Int64, length: Int64) async throws -> Data {
+        try await retrying(server, share: location.share, lane: "media") { m in
+            var out = Data()
+            for try await chunk in m.contents(atPath: location.path, range: UInt64(offset)..<UInt64(offset + length)) { out.append(chunk) }
+            return out
+        }
+    }
+
     func walk(_ server: Server, _ root: Location, includeHidden: Bool = false, limit: Int = 20_000) async throws -> [(String, RemoteFile)] {
         var out: [(String, RemoteFile)] = []
         var queue: [(String, String)] = [(root.path, "")]
