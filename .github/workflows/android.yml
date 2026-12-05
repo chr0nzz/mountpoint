@@ -6,10 +6,12 @@ on:
     tags: ["android-v*.*.*"]
     paths:
       - android/**
+      - testing/**
       - .github/workflows/android.yml
   pull_request:
     paths:
       - android/**
+      - testing/**
       - .github/workflows/android.yml
 
 permissions:
@@ -41,8 +43,21 @@ jobs:
       - name: Install the Android SDK platform
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
 
+      - name: Start the Samba test server
+        working-directory: testing/samba
+        run: |
+          docker build -q -t mountpoint-samba .
+          docker run --rm -d --name mountpoint-samba -p 127.0.0.1:4450:445 mountpoint-samba
+          for i in $(seq 1 30); do nc -z 127.0.0.1 4450 && exit 0; sleep 1; done
+          exit 1
+
       - name: Test, lint and build
-        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
+        env:
+          MOUNTPOINT_SMB_TEST: 127.0.0.1:4450
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleRelease
+
+      - name: Make sure the SMB tests ran
+        run: grep -q 'tests="10" skipped="0"' app/build/test-results/testDebugUnitTest/TEST-dev.xyzlab.mountpoint.smb.SmbPoolTest.xml
 
       - name: Upload reports
         if: failure()
