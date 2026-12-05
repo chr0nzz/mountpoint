@@ -1,0 +1,211 @@
+package dev.xyzlab.mountpoint.smb
+
+import com.hierynomus.msdtyp.AccessMask
+import com.hierynomus.msfscc.FileAttributes
+import com.hierynomus.mssmb2.SMB2CreateDisposition
+import com.hierynomus.mssmb2.SMB2CreateOptions
+import com.hierynomus.mssmb2.SMB2ShareAccess
+import com.hierynomus.smbj.SMBClient
+import com.hierynomus.smbj.SmbConfig
+import com.hierynomus.smbj.auth.AuthenticationContext
+import com.hierynomus.smbj.connection.Connection
+import com.hierynomus.smbj.session.Session
+import com.hierynomus.smbj.share.DiskShare
+import com.rapid7.client.dcerpc.mssrvs.ServerService
+import com.rapid7.client.dcerpc.transport.SMBTransportFactories
+import dev.xyzlab.mountpoint.data.Location
+import dev.xyzlab.mountpoint.data.RemoteFile
+import dev.xyzlab.mountpoint.data.RemotePath
+import dev.xyzlab.mountpoint.data.Server
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.InputStream
+import java.util.EnumSet
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+data class ShareEntry(val name: String, val remark: String)
+
+data class Space(val total: Long, val free: Long) {
+    val used: Long get() = (total - free).coerceAtLeast(0)
+    val fraction: Float get() = if (total <= 0) 0f else used.toFloat() / total
+}
+
+class SmbException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+object AddressOrder {
+    fun candidates(addresses: List<String>, preferred: String?): List<String> =
+        if (preferred != null && preferred in addresses) listOf(preferred) + (addresses - preferred) else addresses
+}
+
+class RemoteStream(val size: Long, private val stream: InputStream, private val onClose: () -> Unit) : InputStream() {
+    override fun read() = stream.read()
+    override fun read(b: ByteArray, off: Int, len: Int) = stream.read(b, off, len)
+    override fun skip(n: Long) = stream.skip(n)
+    override fun available() = stream.available()
+    override fun close() {
+        try { stream.close() } finally { onClose() }
+    }
+}
+
+class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 6) {
+    private val plain = SMBClient(config(false, connectSeconds))
+    private val encrypted = SMBClient(config(true, connectSeconds))
+    private val live = ConcurrentHashMap<String, Live>()
+    private val preferred = ConcurrentHashMap<String, String>()
+    private val locks = ConcurrentHashMap<String, Mutex>()
+
+    private class Live(val connection: Connection, val session: Session, val address: String, val shares: ConcurrentHashMap<String, DiskShare> = ConcurrentHashMap())
+
+    private fun config(encrypt: Boolean, seconds: Long) = SmbConfig.builder()
+        .withTimeout(30, TimeUnit.SECONDS)
+        .withEncryptData(encrypt)
+        .withSigningRequired(false)
+        .withDfsEnabled(false)
+        .withMultiProtocolNegotiate(true)
+        .withSoTimeout(seconds, TimeUnit.SECONDS)
+        .build()
+
+    fun addressInUse(serverId: String): String? = live[serverId]?.address ?: preferred[serverId]
+
+    private fun auth(server: Server, secret: String?) = if (server.guest) {
+        AuthenticationContext.guest()
+    } else {
+        AuthenticationContext(server.username.trim(), (secret ?: "").toCharArray(), server.domain.trim().ifEmpty { null })
+    }
+
+    private fun open(server: Server, secret: String?): Live {
+        val client = if (server.encrypt) encrypted else plain
+        var last: Throwable? = null
+        for (address in AddressOrder.candidates(server.addresses, preferred[server.id])) {
+            try {
+                val connection = client.connect(address, server.port)
+                try {
+                    val session = connection.authenticate(auth(server, secret))
+                    preferred[server.id] = address
+                    return Live(connection, session, address)
+                } catch (e: Exception) {
+                    runCatching { connection.close() }
+                    throw e
+                }
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        throw SmbException(describe(last), last)
+    }
+
+    private suspend fun session(server: Server): Live = locks.getOrPut(server.id) { Mutex() }.withLock {
+        live[server.id]?.takeIf { it.connection.isConnected }?.let { return it }
+        live.remove(server.id)?.let { runCatching { it.connection.close() } }
+        open(server, password(server.id)).also { live[server.id] = it }
+    }
+
+    private suspend fun <T> retrying(server: Server, block: (Live) -> T): T = withContext(Dispatchers.IO) {
+        try {
+            block(session(server))
+        } catch (e: SmbException) {
+            throw e
+        } catch (e: Exception) {
+            drop(server.id)
+            try { block(session(server)) } catch (again: Exception) { throw SmbException(describe(again), again) }
+        }
+    }
+
+    private fun share(live: Live, name: String): DiskShare =
+        live.shares[name]?.takeIf { it.isConnected } ?: (live.session.connectShare(name) as? DiskShare
+            ?: throw SmbException("$name is not a file share")).also { live.shares[name] = it }
+
+    suspend fun test(server: Server, secret: String?): String = withContext(Dispatchers.IO) {
+        val probe = open(server.copy(id = "probe-" + server.id), secret)
+        try {
+            if (server.share.isNotBlank()) (probe.session.connectShare(server.share.trim()) as? DiskShare)?.close()
+            probe.address
+        } finally {
+            runCatching { probe.connection.close() }
+        }
+    }
+
+    suspend fun shares(server: Server): List<ShareEntry> = retrying(server) { l ->
+        try {
+            val transport = SMBTransportFactories.SRVSVC.getTransport(l.session)
+            ServerService(transport).shares1
+                .filter { (it.type and 0xFFFF) == 0 && !it.netName.endsWith("$") }
+                .map { ShareEntry(it.netName, it.remark ?: "") }
+                .sortedBy { it.name.lowercase() }
+        } catch (e: Exception) {
+            throw e
+        } catch (e: LinkageError) {
+            throw SmbException("The server sent a share list this app can't read", e)
+        }
+    }
+
+    suspend fun list(server: Server, location: Location): List<RemoteFile> = retrying(server) { l ->
+        share(l, location.share).list(RemotePath.toSmb(location.path))
+            .filter { it.fileName != "." && it.fileName != ".." }
+            .map {
+                val attrs = it.fileAttributes
+                RemoteFile(
+                    name = it.fileName,
+                    path = RemotePath.join(location.path, it.fileName),
+                    isDirectory = attrs and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L,
+                    size = it.endOfFile,
+                    modified = it.lastWriteTime.toEpochMillis(),
+                    hidden = attrs and FileAttributes.FILE_ATTRIBUTE_HIDDEN.value != 0L || it.fileName.startsWith("."),
+                )
+            }
+    }
+
+    suspend fun space(server: Server, shareName: String): Space = retrying(server) { l ->
+        val info = share(l, shareName).shareInformation
+        Space(info.totalSpace, info.freeSpace)
+    }
+
+    suspend fun read(server: Server, location: Location): RemoteStream = retrying(server) { l ->
+        val file = share(l, location.share).openFile(
+            RemotePath.toSmb(location.path),
+            EnumSet.of(AccessMask.GENERIC_READ),
+            EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+            SMB2ShareAccess.ALL,
+            SMB2CreateDisposition.FILE_OPEN,
+            EnumSet.noneOf(SMB2CreateOptions::class.java),
+        )
+        val size = file.fileInformation.standardInformation.endOfFile
+        RemoteStream(size, file.inputStream) { runCatching { file.close() } }
+    }
+
+    fun drop(serverId: String) {
+        live.remove(serverId)?.let { l ->
+            l.shares.values.forEach { runCatching { it.close() } }
+            runCatching { l.session.close() }
+            runCatching { l.connection.close() }
+        }
+    }
+
+    fun forget(serverId: String) {
+        drop(serverId)
+        preferred.remove(serverId)
+    }
+
+    fun closeAll() {
+        live.keys.toList().forEach(::drop)
+    }
+
+    companion object {
+        fun describe(e: Throwable?): String {
+            val text = generateSequence(e) { it.cause }.mapNotNull { it.message }.joinToString(" ")
+            return when {
+                "STATUS_LOGON_FAILURE" in text -> "Wrong username or password"
+                "STATUS_ACCESS_DENIED" in text -> "Access denied"
+                "STATUS_BAD_NETWORK_NAME" in text -> "Share not found"
+                "STATUS_OBJECT_NAME_NOT_FOUND" in text || "STATUS_OBJECT_PATH_NOT_FOUND" in text -> "Not found"
+                "UnknownHost" in (e?.javaClass?.simpleName ?: "") || "Unable to resolve" in text -> "Address not found"
+                "timed out" in text.lowercase() || "timeout" in text.lowercase() -> "Server did not answer"
+                "refused" in text.lowercase() -> "Connection refused"
+                else -> "Could not connect"
+            }
+        }
+    }
+}
