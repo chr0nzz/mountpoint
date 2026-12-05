@@ -9,7 +9,7 @@ docker run --rm -d --name mountpoint-samba -p 127.0.0.1:4450:445 mountpoint-samb
 
 | Share | Login | Contents |
 |---|---|---|
-| `Photos` | `tester` / `mountpoint-test` | `Banff/` with 3 JPEGs and a MOV, a hidden file |
+| `Photos` | `tester` / `mountpoint-test` | `Banff/` with 3 JPEGs from `fixtures/` and a MOV, a hidden file |
 | `Media` | `tester` / `mountpoint-test` | `Music/Album/` with 3 FLACs and an LRC, `Movies/Arrival.mkv` |
 | `Public` | Guest | `readme.txt` |
 
