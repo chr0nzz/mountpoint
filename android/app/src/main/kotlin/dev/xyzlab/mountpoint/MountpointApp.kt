@@ -13,21 +13,19 @@ import dev.xyzlab.mountpoint.data.SettingsStore
 import dev.xyzlab.mountpoint.smb.Discovery
 import dev.xyzlab.mountpoint.smb.RemoteImageFetcher
 import dev.xyzlab.mountpoint.smb.SmbPool
+import dev.xyzlab.mountpoint.transfer.TransferManager
 
 class MountpointApp : Application(), SingletonImageLoader.Factory {
-    lateinit var db: AppDatabase
-    lateinit var secrets: SecretStore
-    lateinit var settings: SettingsStore
-    lateinit var pool: SmbPool
-    lateinit var discovery: Discovery
+    val db: AppDatabase by lazy { AppDatabase.create(this) }
+    val secrets: SecretStore by lazy { KeystoreSecretStore(this) }
+    val settings: SettingsStore by lazy { SettingsStore(this) }
+    val pool: SmbPool by lazy { SmbPool({ secrets.get(it) }) }
+    val discovery: Discovery by lazy { Discovery(this) }
+    val transfers: TransferManager by lazy { TransferManager(this, pool, db) }
 
     override fun onCreate() {
         super.onCreate()
-        db = AppDatabase.create(this)
-        secrets = KeystoreSecretStore(this)
-        settings = SettingsStore(this)
-        pool = SmbPool({ secrets.get(it) })
-        discovery = Discovery(this)
+        transfers.clearShareCache()
     }
 
     override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(context)
