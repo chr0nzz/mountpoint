@@ -20,8 +20,10 @@ Found a security problem? Do not open a public issue. See [SECURITY.md](SECURITY
 
 ```sh
 cd android
-./gradlew testDebugUnitTest lintDebug assembleDebug
+MOUNTPOINT_SMB_TEST=127.0.0.1:4450 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
+
+Without `MOUNTPOINT_SMB_TEST` the SMB tests are skipped. See [`testing`](testing) for the test server.
 
 ## iOS
 
@@ -29,6 +31,12 @@ cd android
 cd ios
 xcodegen
 xcodebuild test -project Mountpoint.xcodeproj -scheme Mountpoint -destination 'platform=iOS Simulator,name=iPhone 17'
+```
+
+The SMB, transfer and UI tests need the test server from [`testing`](testing). Point them at it with:
+
+```sh
+TEST_RUNNER_MOUNTPOINT_SMB_TEST=<host>:<port> xcodebuild test ...
 ```
 
 Open `Mountpoint.xcodeproj` in Xcode to run it. The project file is generated, so change `project.yml` and never commit the `.xcodeproj`.
