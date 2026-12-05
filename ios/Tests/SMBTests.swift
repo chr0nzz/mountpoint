@@ -36,7 +36,7 @@ struct SMBTests {
     @Test(.enabled(if: SMBTests.enabled)) func readsFiles() async throws {
         let (smb, s) = try make()
         let data = try await smb.data(s, Location(serverId: s.id, share: "Media", path: "Music/Album/01 Song.lrc"), limit: 1024)
-        #expect(String(decoding: data, as: UTF8.self).hasPrefix("[00:01.00]first line"))
+        #expect(String(decoding: data, as: UTF8.self).hasPrefix("[00:00.50]first line"))
         await #expect(throws: SMBError.self) {
             try await smb.data(s, Location(serverId: s.id, share: "Media", path: "Movies/Arrival.mkv"), limit: 10)
         }
