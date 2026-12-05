@@ -71,6 +71,28 @@ class SmbPoolTest {
     }
 
     @Test
+    fun survivesAnIdleConnection() = runBlocking<Unit> {
+        val s = server("ok")
+        pool.list(s, Location("ok", "Media"))
+        Thread.sleep(6000)
+        val started = System.currentTimeMillis()
+        assertTrue(pool.list(s, Location("ok", "Photos", "Banff")).isNotEmpty())
+        assertTrue(System.currentTimeMillis() - started < 3000)
+    }
+
+    @Test
+    fun readsThumbnailsInParallelWhileBrowsing() = runBlocking<Unit> {
+        val s = server("ok")
+        val names = listOf("IMG_0001.jpg", "IMG_0002.jpg", "IMG_0003.jpg")
+        val jobs = (names + names).map { n -> async(kotlinx.coroutines.Dispatchers.IO) { pool.thumbnail(s, Location("ok", "Photos", "Banff/$n"), 1_000_000).size } }
+        assertTrue(pool.list(s, Location("ok", "Media")).isNotEmpty())
+        val sizes = jobs.map { it.await() }
+        assertEquals(java.io.File("../../testing/samba/fixtures/IMG_0001.jpg").length().toInt(), sizes.first())
+        val e = runCatching { pool.thumbnail(s, Location("ok", "Media", "Movies/Arrival.mkv"), 10) }.exceptionOrNull()
+        assertEquals("Too large for a thumbnail", e?.message)
+    }
+
+    @Test
     fun reportsSpace() = runBlocking<Unit> {
         val space = pool.space(server("ok"), "Media")
         assertTrue(space.total > 0)

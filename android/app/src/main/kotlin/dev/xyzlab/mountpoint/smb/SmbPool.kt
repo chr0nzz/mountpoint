@@ -20,6 +20,7 @@ import dev.xyzlab.mountpoint.data.Server
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.util.EnumSet
@@ -31,6 +32,14 @@ data class ShareEntry(val name: String, val remark: String)
 data class Space(val total: Long, val free: Long) {
     val used: Long get() = (total - free).coerceAtLeast(0)
     val fraction: Float get() = if (total <= 0) 0f else used.toFloat() / total
+}
+
+class ConnectTimeoutSocketFactory(private val timeoutMs: Int) : javax.net.SocketFactory() {
+    override fun createSocket() = java.net.Socket()
+    override fun createSocket(host: String, port: Int) = java.net.Socket().apply { connect(java.net.InetSocketAddress(host, port), timeoutMs) }
+    override fun createSocket(host: String, port: Int, localHost: java.net.InetAddress?, localPort: Int) = createSocket(host, port)
+    override fun createSocket(host: java.net.InetAddress, port: Int) = java.net.Socket().apply { connect(java.net.InetSocketAddress(host, port), timeoutMs) }
+    override fun createSocket(address: java.net.InetAddress, port: Int, localAddress: java.net.InetAddress?, localPort: Int) = createSocket(address, port)
 }
 
 class SmbException(message: String, cause: Throwable? = null) : Exception(message, cause)
@@ -56,6 +65,11 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
     private val probePlain = SMBClient(config(false, connectSeconds))
     private val probeEncrypted = SMBClient(config(true, connectSeconds))
     private val probeLocks = ConcurrentHashMap<String, Mutex>()
+    private val thumbPlain = SMBClient(config(false, connectSeconds))
+    private val thumbEncrypted = SMBClient(config(true, connectSeconds))
+    private val thumbLive = ConcurrentHashMap<String, Live>()
+    private val thumbLocks = ConcurrentHashMap<String, Mutex>()
+    private val thumbGate = kotlinx.coroutines.sync.Semaphore(3)
     private val live = ConcurrentHashMap<String, Live>()
     private val preferred = ConcurrentHashMap<String, String>()
     private val locks = ConcurrentHashMap<String, Mutex>()
@@ -68,7 +82,8 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
         .withSigningRequired(false)
         .withDfsEnabled(false)
         .withMultiProtocolNegotiate(true)
-        .withSoTimeout(seconds, TimeUnit.SECONDS)
+        .withSoTimeout(0, TimeUnit.SECONDS)
+        .withSocketFactory(ConnectTimeoutSocketFactory((seconds * 1000).toInt()))
         .build()
 
     fun addressInUse(serverId: String): String? = live[serverId]?.address ?: preferred[serverId]
@@ -79,8 +94,10 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
         AuthenticationContext(server.username.trim(), (secret ?: "").toCharArray(), server.domain.trim().ifEmpty { null })
     }
 
-    private fun open(server: Server, secret: String?, probe: Boolean = false): Live {
+    private fun open(server: Server, secret: String?, probe: Boolean = false, thumb: Boolean = false): Live {
         val client = when {
+            thumb && server.encrypt -> thumbEncrypted
+            thumb -> thumbPlain
             probe && server.encrypt -> probeEncrypted
             probe -> probePlain
             server.encrypt -> encrypted
@@ -197,6 +214,46 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
         RemoteStream(size, file.inputStream) { runCatching { file.close() } }
     }
 
+    suspend fun thumbnail(server: Server, location: Location, limit: Long): ByteArray = thumbGate.withPermit {
+        withContext(Dispatchers.IO) {
+            suspend fun attempt(): ByteArray {
+                val l = thumbLocks.getOrPut(server.id) { Mutex() }.withLock {
+                    thumbLive[server.id]?.takeIf { it.connection.isConnected }
+                        ?: open(server, password(server.id), thumb = true).also { thumbLive[server.id] = it }
+                }
+                val share = l.shares[location.share]?.takeIf { it.isConnected }
+                    ?: (l.session.connectShare(location.share) as DiskShare).also { l.shares[location.share] = it }
+                share.openFile(
+                    RemotePath.toSmb(location.path),
+                    EnumSet.of(AccessMask.GENERIC_READ),
+                    EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+                    SMB2ShareAccess.ALL,
+                    SMB2CreateDisposition.FILE_OPEN,
+                    EnumSet.noneOf(SMB2CreateOptions::class.java),
+                ).use { file ->
+                    val size = file.fileInformation.standardInformation.endOfFile
+                    if (size > limit) throw SmbException("Too large for a thumbnail")
+                    val out = ByteArray(size.toInt())
+                    var offset = 0
+                    while (offset < out.size) {
+                        val n = file.read(out, offset.toLong(), offset, minOf(CHUNK, out.size - offset))
+                        if (n <= 0) break
+                        offset += n
+                    }
+                    return if (offset == out.size) out else out.copyOf(offset)
+                }
+            }
+            try {
+                attempt()
+            } catch (e: SmbException) {
+                throw e
+            } catch (e: Exception) {
+                thumbLive.remove(server.id)?.let { runCatching { it.connection.close(true) } }
+                try { attempt() } catch (again: Exception) { throw SmbException(describe(again), again) }
+            }
+        }
+    }
+
     fun drop(serverId: String) {
         live.remove(serverId)?.let { l ->
             l.shares.values.forEach { runCatching { it.close() } }
@@ -207,6 +264,7 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
 
     fun forget(serverId: String) {
         drop(serverId)
+        thumbLive.remove(serverId)?.let { runCatching { it.connection.close(true) } }
         preferred.remove(serverId)
     }
 
@@ -215,6 +273,8 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
     }
 
     companion object {
+        const val CHUNK = 1024 * 1024
+
         fun describe(e: Throwable?): String {
             val text = generateSequence(e) { it.cause }.mapNotNull { it.message }.joinToString(" ")
             return when {
