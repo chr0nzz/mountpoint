@@ -288,6 +288,7 @@ fun Modifier.combinedClickableCompat(onClick: () -> Unit, onLong: () -> Unit) = 
 private fun GridCell(server: Server?, location: Location, f: RemoteFile, onClick: () -> Unit, onLong: () -> Unit) {
     Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).combinedClickableCompat(onClick, onLong)) {
         if (f.kind == FileKind.Image && server != null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { KindTile(f.kind, 36.dp) }
             AsyncImage(
                 model = RemoteImage(server, location.copy(path = f.path), f.modified),
                 contentDescription = f.name,
