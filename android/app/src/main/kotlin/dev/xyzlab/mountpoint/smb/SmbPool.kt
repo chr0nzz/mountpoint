@@ -11,6 +11,7 @@ import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.connection.Connection
 import com.hierynomus.smbj.session.Session
 import com.hierynomus.smbj.share.DiskShare
+import com.hierynomus.smbj.share.File
 import com.rapid7.client.dcerpc.mssrvs.ServerService
 import com.rapid7.client.dcerpc.transport.SMBTransportFactories
 import dev.xyzlab.mountpoint.data.Location
@@ -18,11 +19,15 @@ import dev.xyzlab.mountpoint.data.RemoteFile
 import dev.xyzlab.mountpoint.data.RemotePath
 import dev.xyzlab.mountpoint.data.Server
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.EnumSet
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -59,22 +64,23 @@ class RemoteStream(val size: Long, private val stream: InputStream, private val 
     }
 }
 
-class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 6) {
-    private val plain = SMBClient(config(false, connectSeconds))
-    private val encrypted = SMBClient(config(true, connectSeconds))
-    private val probePlain = SMBClient(config(false, connectSeconds))
-    private val probeEncrypted = SMBClient(config(true, connectSeconds))
-    private val probeLocks = ConcurrentHashMap<String, Mutex>()
-    private val thumbPlain = SMBClient(config(false, connectSeconds))
-    private val thumbEncrypted = SMBClient(config(true, connectSeconds))
-    private val thumbLive = ConcurrentHashMap<String, Live>()
-    private val thumbLocks = ConcurrentHashMap<String, Mutex>()
-    private val thumbGate = kotlinx.coroutines.sync.Semaphore(3)
-    private val live = ConcurrentHashMap<String, Live>()
-    private val preferred = ConcurrentHashMap<String, String>()
-    private val locks = ConcurrentHashMap<String, Mutex>()
+enum class Lane { Browse, Probe, Thumbnails, Transfers, Provider }
 
+class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 6) {
     private class Live(val connection: Connection, val session: Session, val address: String, val shares: ConcurrentHashMap<String, DiskShare> = ConcurrentHashMap())
+
+    private inner class Pipe(seconds: Long) {
+        val plain = SMBClient(config(false, seconds))
+        val encrypted = SMBClient(config(true, seconds))
+        val live = ConcurrentHashMap<String, Live>()
+        val locks = ConcurrentHashMap<String, Mutex>()
+        fun client(server: Server) = if (server.encrypt) encrypted else plain
+    }
+
+    private val pipes = Lane.entries.associateWith { Pipe(connectSeconds) }
+    private val preferred = ConcurrentHashMap<String, String>()
+    private val probeLocks = ConcurrentHashMap<String, Mutex>()
+    private val thumbGate = Semaphore(3)
 
     private fun config(encrypt: Boolean, seconds: Long) = SmbConfig.builder()
         .withTimeout(30, TimeUnit.SECONDS)
@@ -86,7 +92,7 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
         .withSocketFactory(ConnectTimeoutSocketFactory((seconds * 1000).toInt()))
         .build()
 
-    fun addressInUse(serverId: String): String? = live[serverId]?.address ?: preferred[serverId]
+    fun addressInUse(serverId: String): String? = pipes.getValue(Lane.Browse).live[serverId]?.address ?: preferred[serverId]
 
     private fun auth(server: Server, secret: String?) = if (server.guest) {
         AuthenticationContext.guest()
@@ -94,22 +100,15 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
         AuthenticationContext(server.username.trim(), (secret ?: "").toCharArray(), server.domain.trim().ifEmpty { null })
     }
 
-    private fun open(server: Server, secret: String?, probe: Boolean = false, thumb: Boolean = false): Live {
-        val client = when {
-            thumb && server.encrypt -> thumbEncrypted
-            thumb -> thumbPlain
-            probe && server.encrypt -> probeEncrypted
-            probe -> probePlain
-            server.encrypt -> encrypted
-            else -> plain
-        }
+    private fun open(server: Server, secret: String?, lane: Lane, remember: Boolean = true): Live {
+        val client = pipes.getValue(lane).client(server)
         var last: Throwable? = null
         for (address in AddressOrder.candidates(server.addresses, preferred[server.id])) {
             try {
                 val connection = client.connect(address, server.port)
                 try {
                     val session = connection.authenticate(auth(server, secret))
-                    if (!server.id.startsWith("probe-")) preferred[server.id] = address
+                    if (remember) preferred[server.id] = address
                     return Live(connection, session, address)
                 } catch (e: Exception) {
                     runCatching { connection.close() }
@@ -122,20 +121,26 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
         throw SmbException(describe(last), last)
     }
 
-    private suspend fun session(server: Server): Live = locks.getOrPut(server.id) { Mutex() }.withLock {
-        live[server.id]?.takeIf { it.connection.isConnected }?.let { return it }
-        live.remove(server.id)?.let { runCatching { it.connection.close() } }
-        open(server, password(server.id)).also { live[server.id] = it }
+    private suspend fun session(server: Server, lane: Lane): Live {
+        val pipe = pipes.getValue(lane)
+        return pipe.locks.getOrPut(server.id) { Mutex() }.withLock {
+            pipe.live[server.id]?.takeIf { it.connection.isConnected }?.let { return@withLock it }
+            pipe.live.remove(server.id)?.let { runCatching { it.connection.close(true) } }
+            open(server, password(server.id), lane).also { pipe.live[server.id] = it }
+        }
     }
 
-    private suspend fun <T> retrying(server: Server, block: (Live) -> T): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> retrying(server: Server, lane: Lane = Lane.Browse, block: suspend (Live) -> T): T = withContext(Dispatchers.IO) {
         try {
-            block(session(server))
+            block(session(server, lane))
         } catch (e: SmbException) {
             throw e
         } catch (e: Exception) {
-            drop(server.id)
-            try { block(session(server)) } catch (again: Exception) { throw SmbException(describe(again), again) }
+            drop(server.id, lane)
+            try { block(session(server, lane)) } catch (again: Exception) {
+                if (again is SmbException) throw again
+                throw SmbException(describe(again), again)
+            }
         }
     }
 
@@ -146,7 +151,7 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
     private suspend fun <T> probing(server: Server, secret: String?, block: (Live) -> T): T =
         probeLocks.getOrPut(server.host + ":" + server.port) { Mutex() }.withLock {
             withContext(Dispatchers.IO) {
-                val l = open(server.copy(id = "probe-" + server.id), secret, probe = true)
+                val l = open(server, secret, Lane.Probe, remember = false)
                 try {
                     block(l)
                 } finally {
@@ -180,8 +185,8 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
         }
     }
 
-    suspend fun list(server: Server, location: Location): List<RemoteFile> = retrying(server) { l ->
-        share(l, location.share).list(RemotePath.toSmb(location.path))
+    private fun listIn(share: DiskShare, location: Location): List<RemoteFile> =
+        share.list(RemotePath.toSmb(location.path))
             .filter { it.fileName != "." && it.fileName != ".." }
             .map {
                 val attrs = it.fileAttributes
@@ -194,6 +199,40 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
                     hidden = attrs and FileAttributes.FILE_ATTRIBUTE_HIDDEN.value != 0L || it.fileName.startsWith("."),
                 )
             }
+
+    suspend fun list(server: Server, location: Location, lane: Lane = Lane.Browse): List<RemoteFile> =
+        retrying(server, lane) { l -> listIn(share(l, location.share), location) }
+
+    suspend fun stat(server: Server, location: Location, lane: Lane = Lane.Browse): RemoteFile? = retrying(server, lane) { l ->
+        val s = share(l, location.share)
+        val smb = RemotePath.toSmb(location.path)
+        if (location.path.isEmpty()) return@retrying RemoteFile(location.share, "", true, 0, 0, false)
+        if (!s.fileExists(smb) && !s.folderExists(smb)) return@retrying null
+        val info = s.getFileInformation(smb)
+        RemoteFile(
+            name = location.name,
+            path = location.path,
+            isDirectory = info.standardInformation.isDirectory,
+            size = info.standardInformation.endOfFile,
+            modified = info.basicInformation.lastWriteTime.toEpochMillis(),
+            hidden = info.basicInformation.fileAttributes and FileAttributes.FILE_ATTRIBUTE_HIDDEN.value != 0L,
+        )
+    }
+
+    suspend fun walk(server: Server, root: Location, includeHidden: Boolean = false, limit: Int = 20_000): List<Pair<String, RemoteFile>> {
+        val out = mutableListOf<Pair<String, RemoteFile>>()
+        val queue = ArrayDeque(listOf(root.path to ""))
+        while (queue.isNotEmpty()) {
+            currentCoroutineContext().ensureActive()
+            val (path, relative) = queue.removeFirst()
+            for (f in list(server, root.copy(path = path), Lane.Transfers)) {
+                if (f.hidden && !includeHidden) continue
+                val rel = if (relative.isEmpty()) f.name else "$relative/${f.name}"
+                if (f.isDirectory) queue.addLast(f.path to rel) else out += rel to f
+                if (out.size >= limit) throw SmbException("Too many files, over $limit")
+            }
+        }
+        return out
     }
 
     suspend fun space(server: Server, shareName: String): Space = retrying(server) { l ->
@@ -201,79 +240,154 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
         Space(info.totalSpace, info.freeSpace)
     }
 
-    suspend fun read(server: Server, location: Location): RemoteStream = retrying(server) { l ->
-        val file = share(l, location.share).openFile(
-            RemotePath.toSmb(location.path),
-            EnumSet.of(AccessMask.GENERIC_READ),
-            EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
-            SMB2ShareAccess.ALL,
-            SMB2CreateDisposition.FILE_OPEN,
-            EnumSet.noneOf(SMB2CreateOptions::class.java),
-        )
+    private fun openRead(share: DiskShare, path: String): File = share.openFile(
+        RemotePath.toSmb(path),
+        EnumSet.of(AccessMask.GENERIC_READ),
+        EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+        SMB2ShareAccess.ALL,
+        SMB2CreateDisposition.FILE_OPEN,
+        EnumSet.noneOf(SMB2CreateOptions::class.java),
+    )
+
+    suspend fun read(server: Server, location: Location, lane: Lane = Lane.Browse): RemoteStream = retrying(server, lane) { l ->
+        val file = openRead(share(l, location.share), location.path)
         val size = file.fileInformation.standardInformation.endOfFile
         RemoteStream(size, file.inputStream) { runCatching { file.close() } }
     }
 
-    suspend fun thumbnail(server: Server, location: Location, limit: Long): ByteArray = thumbGate.withPermit {
-        withContext(Dispatchers.IO) {
-            suspend fun attempt(): ByteArray {
-                val l = thumbLocks.getOrPut(server.id) { Mutex() }.withLock {
-                    thumbLive[server.id]?.takeIf { it.connection.isConnected }
-                        ?: open(server, password(server.id), thumb = true).also { thumbLive[server.id] = it }
+    suspend fun openFile(server: Server, location: Location, lane: Lane = Lane.Provider): Pair<File, Long> = retrying(server, lane) { l ->
+        val file = openRead(share(l, location.share), location.path)
+        file to file.fileInformation.standardInformation.endOfFile
+    }
+
+    suspend fun download(server: Server, location: Location, out: OutputStream, progress: (Long) -> Unit = {}): Long {
+        val (file, size) = retrying(server, Lane.Transfers) { l ->
+            val f = openRead(share(l, location.share), location.path)
+            f to f.fileInformation.standardInformation.endOfFile
+        }
+        return withContext(Dispatchers.IO) {
+            file.use { f ->
+                val buf = ByteArray(CHUNK)
+                var offset = 0L
+                while (offset < size) {
+                    currentCoroutineContext().ensureActive()
+                    val n = try { f.read(buf, offset) } catch (e: Exception) { throw SmbException(describe(e), e) }
+                    if (n <= 0) break
+                    out.write(buf, 0, n)
+                    offset += n
+                    progress(offset)
                 }
-                val share = l.shares[location.share]?.takeIf { it.isConnected }
-                    ?: (l.session.connectShare(location.share) as DiskShare).also { l.shares[location.share] = it }
-                share.openFile(
-                    RemotePath.toSmb(location.path),
-                    EnumSet.of(AccessMask.GENERIC_READ),
-                    EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
-                    SMB2ShareAccess.ALL,
-                    SMB2CreateDisposition.FILE_OPEN,
-                    EnumSet.noneOf(SMB2CreateOptions::class.java),
-                ).use { file ->
-                    val size = file.fileInformation.standardInformation.endOfFile
-                    if (size > limit) throw SmbException("Too large for a thumbnail")
-                    val out = ByteArray(size.toInt())
-                    var offset = 0
-                    while (offset < out.size) {
-                        val n = file.read(out, offset.toLong(), offset, minOf(CHUNK, out.size - offset))
-                        if (n <= 0) break
-                        offset += n
-                    }
-                    return if (offset == out.size) out else out.copyOf(offset)
-                }
-            }
-            try {
-                attempt()
-            } catch (e: SmbException) {
-                throw e
-            } catch (e: Exception) {
-                thumbLive.remove(server.id)?.let { runCatching { it.connection.close(true) } }
-                try { attempt() } catch (again: Exception) { throw SmbException(describe(again), again) }
+                offset
             }
         }
     }
 
-    fun drop(serverId: String) {
-        live.remove(serverId)?.let { l ->
+    suspend fun upload(server: Server, location: Location, input: InputStream, progress: (Long) -> Unit = {}): Long {
+        val file = retrying(server, Lane.Transfers) { l ->
+            share(l, location.share).openFile(
+                RemotePath.toSmb(location.path),
+                EnumSet.of(AccessMask.GENERIC_WRITE),
+                EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+                SMB2ShareAccess.ALL,
+                SMB2CreateDisposition.FILE_CREATE,
+                EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE),
+            )
+        }
+        var ok = false
+        try {
+            val written = withContext(Dispatchers.IO) {
+                file.use { f ->
+                    val buf = ByteArray(CHUNK)
+                    var offset = 0L
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        try { f.write(buf, offset, 0, n) } catch (e: Exception) { throw SmbException(describe(e), e) }
+                        offset += n
+                        progress(offset)
+                    }
+                    offset
+                }
+            }
+            ok = true
+            return written
+        } finally {
+            if (!ok) runCatching { delete(server, location) }
+        }
+    }
+
+    suspend fun mkdirs(server: Server, location: Location) = retrying(server, Lane.Transfers) { l ->
+        val s = share(l, location.share)
+        var path = ""
+        location.path.split('/').filter { it.isNotEmpty() }.forEach { part ->
+            path = RemotePath.join(path, part)
+            val smb = RemotePath.toSmb(path)
+            if (!s.folderExists(smb)) s.mkdir(smb)
+        }
+    }
+
+    suspend fun exists(server: Server, location: Location): Boolean = retrying(server, Lane.Transfers) { l ->
+        val s = share(l, location.share)
+        val smb = RemotePath.toSmb(location.path)
+        s.fileExists(smb) || s.folderExists(smb)
+    }
+
+    suspend fun delete(server: Server, location: Location) = retrying(server, Lane.Transfers) { l ->
+        val s = share(l, location.share)
+        val smb = RemotePath.toSmb(location.path)
+        if (s.fileExists(smb)) s.rm(smb) else if (s.folderExists(smb)) s.rmdir(smb, true)
+    }
+
+    suspend fun thumbnail(server: Server, location: Location, limit: Long): ByteArray = thumbGate.withPermit {
+        retrying(server, Lane.Thumbnails) { l ->
+            openRead(share(l, location.share), location.path).use { file ->
+                val size = file.fileInformation.standardInformation.endOfFile
+                if (size > limit) throw SmbException("Too large for a thumbnail")
+                val out = ByteArray(size.toInt())
+                var offset = 0
+                while (offset < out.size) {
+                    val n = file.read(out, offset.toLong(), offset, minOf(CHUNK, out.size - offset))
+                    if (n <= 0) break
+                    offset += n
+                }
+                if (offset == out.size) out else out.copyOf(offset)
+            }
+        }
+    }
+
+    fun drop(serverId: String, lane: Lane = Lane.Browse) {
+        pipes.getValue(lane).live.remove(serverId)?.let { l ->
             l.shares.values.forEach { runCatching { it.close() } }
             runCatching { l.session.close() }
-            runCatching { l.connection.close() }
+            runCatching { l.connection.close(true) }
         }
     }
 
     fun forget(serverId: String) {
-        drop(serverId)
-        thumbLive.remove(serverId)?.let { runCatching { it.connection.close(true) } }
+        Lane.entries.forEach { drop(serverId, it) }
         preferred.remove(serverId)
     }
 
     fun closeAll() {
-        live.keys.toList().forEach(::drop)
+        Lane.entries.forEach { lane -> pipes.getValue(lane).live.keys.toList().forEach { drop(it, lane) } }
     }
 
     companion object {
         const val CHUNK = 1024 * 1024
+
+        fun uniqueName(name: String, taken: (String) -> Boolean): String {
+            if (!taken(name)) return name
+            val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
+            val base = name.substring(0, dot)
+            val ext = name.substring(dot)
+            var i = 1
+            while (true) {
+                val candidate = "$base ($i)$ext"
+                if (!taken(candidate)) return candidate
+                i++
+            }
+        }
 
         fun describe(e: Throwable?): String {
             val text = generateSequence(e) { it.cause }.mapNotNull { it.message }.joinToString(" ")
@@ -281,6 +395,8 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
                 "STATUS_LOGON_FAILURE" in text -> "Wrong username or password"
                 "STATUS_ACCESS_DENIED" in text -> "Access denied"
                 "STATUS_BAD_NETWORK_NAME" in text -> "Share not found"
+                "STATUS_OBJECT_NAME_COLLISION" in text -> "Already exists"
+                "STATUS_DISK_FULL" in text -> "The server is full"
                 "STATUS_OBJECT_NAME_NOT_FOUND" in text || "STATUS_OBJECT_PATH_NOT_FOUND" in text -> "Not found"
                 "UnknownHost" in (e?.javaClass?.simpleName ?: "") || "Unable to resolve" in text -> "Address not found"
                 "timed out" in text.lowercase() || "timeout" in text.lowercase() -> "Server did not answer"

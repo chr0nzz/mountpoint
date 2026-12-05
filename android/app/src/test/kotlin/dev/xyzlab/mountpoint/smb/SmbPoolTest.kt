@@ -93,6 +93,63 @@ class SmbPoolTest {
     }
 
     @Test
+    fun uploadsDownloadsAndCleansUp() = runBlocking<Unit> {
+        val s = server("ok")
+        val dir = Location("ok", "Media", "mp-test-${System.nanoTime()}")
+        pool.mkdirs(s, dir.copy(path = dir.path + "/a/b"))
+        assertTrue(pool.exists(s, dir.copy(path = dir.path + "/a/b")))
+        val data = ByteArray(3 * SmbPool.CHUNK + 123) { (it % 251).toByte() }
+        val target = dir.copy(path = dir.path + "/a/b/blob.bin")
+        var seen = 0L
+        assertEquals(data.size.toLong(), pool.upload(s, target, data.inputStream()) { seen = it })
+        assertEquals(data.size.toLong(), seen)
+        val out = java.io.ByteArrayOutputStream()
+        assertEquals(data.size.toLong(), pool.download(s, target, out))
+        assertTrue(data.contentEquals(out.toByteArray()))
+        assertEquals(data.size.toLong(), pool.stat(s, target)?.size)
+        val e = runCatching { pool.upload(s, target, "x".byteInputStream()) }.exceptionOrNull()
+        assertEquals("Already exists", e?.message)
+        val walked = pool.walk(s, dir)
+        assertEquals(listOf("a/b/blob.bin"), walked.map { it.first })
+        pool.delete(s, dir)
+        assertFalse(pool.exists(s, dir))
+    }
+
+    @Test
+    fun failedUploadLeavesNothingBehind() = runBlocking<Unit> {
+        val s = server("ok")
+        val target = Location("ok", "Media", "mp-broken-${System.nanoTime()}.bin")
+        val broken = object : java.io.InputStream() {
+            var n = 0
+            override fun read() = if (n++ < 5000) 1 else throw java.io.IOException("gone")
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (n > 0) throw java.io.IOException("gone")
+                n++
+                return len
+            }
+        }
+        assertTrue(runCatching { pool.upload(s, target, broken) }.isFailure)
+        assertFalse(pool.exists(s, target))
+    }
+
+    @Test
+    fun walksSkippingHiddenFiles() = runBlocking<Unit> {
+        val s = server("ok")
+        val all = pool.walk(s, Location("ok", "Photos")).map { it.first }.sorted()
+        assertEquals(listOf("Banff/IMG_0001.jpg", "Banff/IMG_0002.jpg", "Banff/IMG_0003.jpg", "Banff/clip.mov"), all)
+        assertTrue(pool.walk(s, Location("ok", "Photos"), includeHidden = true).any { it.first == ".hidden" })
+    }
+
+    @Test
+    fun uniqueNamesAvoidCollisions() {
+        val taken = setOf("a.jpg", "a (1).jpg", "notes")
+        assertEquals("b.jpg", SmbPool.uniqueName("b.jpg") { it in taken })
+        assertEquals("a (2).jpg", SmbPool.uniqueName("a.jpg") { it in taken })
+        assertEquals("notes (1)", SmbPool.uniqueName("notes") { it in taken })
+        assertEquals(".env (1)", SmbPool.uniqueName(".env") { it == ".env" })
+    }
+
+    @Test
     fun reportsSpace() = runBlocking<Unit> {
         val space = pool.space(server("ok"), "Media")
         assertTrue(space.total > 0)
