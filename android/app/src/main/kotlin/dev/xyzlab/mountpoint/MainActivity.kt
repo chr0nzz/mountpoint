@@ -6,6 +6,20 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import dev.xyzlab.mountpoint.data.RemoteFile
+import dev.xyzlab.mountpoint.data.Server
+import dev.xyzlab.mountpoint.ui.Selection
+import dev.xyzlab.mountpoint.ui.browse.DetailPane
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
@@ -24,6 +38,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -94,59 +109,82 @@ fun App(vm: AppViewModel) {
     val top = tabs.indexOfFirst { t -> dest?.hierarchy?.any { it.hasRoute(t.third::class) } == true }
     if (top >= 0 && top != tab) tab = top
 
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f)) {
-            NavHost(nav, startDestination = BrowseRoute) {
-                composable<BrowseRoute> {
-                    BrowseScreen(
-                        vm,
-                        onAdd = { nav.navigate(AddServerRoute()) },
-                        onEdit = { nav.navigate(AddServerRoute(it)) },
-                        onServer = { s -> nav.navigate(if (s.share.isNotBlank()) Location(s.id, s.share).route() else SharesRoute(s.id)) },
-                        onOpen = { nav.navigate(it.route()) },
-                        onOffline = { nav.navigate(TransfersRoute) },
-                    )
+    val adaptive = currentWindowAdaptiveInfo()
+    val wide = adaptive.windowSizeClass.isWidthAtLeastBreakpoint(600)
+    val hinge = adaptive.windowPosture.hingeList.firstOrNull { it.isVertical }
+    val density = LocalDensity.current
+    val onFile: ((Server, Location, RemoteFile, List<RemoteFile>) -> Unit)? =
+        if (wide) { server, location, file, _ -> vm.select(Selection(server, location, file)) } else null
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val split = hinge?.let { with(density) { it.bounds.left.toDp() } } ?: (maxWidth * 0.42f).coerceIn(320.dp, 460.dp)
+        val gap = hinge?.let { with(density) { (it.bounds.right - it.bounds.left).toDp() } } ?: 0.dp
+        Row(Modifier.fillMaxSize()) {
+            Column(if (wide) Modifier.width(split).fillMaxHeight() else Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f)) {
+                    Routes(vm, nav, onFile)
                 }
-                composable<RecentRoute> {
-                    RecentScreen(vm) { r ->
-                        val loc = Location(r.serverId, r.share, r.path)
-                        nav.navigate((if (r.isDirectory) loc else loc.parent() ?: loc).route())
+                if (showBar) {
+                    NavigationBar {
+                        tabs.forEachIndexed { i, (label, icon, route) ->
+                            NavigationBarItem(
+                                selected = tab == i,
+                                onClick = {
+                                    tab = i
+                                    nav.navigate(route) {
+                                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = { Icon(icon, null) },
+                                label = { Text(label) },
+                            )
+                        }
                     }
                 }
-                composable<TransfersRoute> { TransfersScreen() }
-                composable<SettingsRoute> { SettingsScreen(vm) }
-                composable<AddServerRoute> { e ->
-                    val r = e.toRoute<AddServerRoute>()
-                    AddServerScreen(vm, r.id, onDone = { nav.popBackStack() }, onClose = { nav.popBackStack() })
-                }
-                composable<SharesRoute> { e ->
-                    val r = e.toRoute<SharesRoute>()
-                    SharesScreen(vm, r.serverId, onBack = { nav.popBackStack() }, onShare = { nav.navigate(it.route()) }, onEdit = { nav.navigate(AddServerRoute(r.serverId)) })
-                }
-                composable<FolderRoute> { e ->
-                    val r = e.toRoute<FolderRoute>()
-                    FolderScreen(vm, r.location, onBack = { nav.popBackStack() }, onFolder = { nav.navigate(it.route()) })
-                }
+            }
+            if (wide) {
+                Spacer(Modifier.width(gap))
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                DetailPane(vm, Modifier.weight(1f))
             }
         }
-        if (showBar) {
-            NavigationBar {
-                tabs.forEachIndexed { i, (label, icon, route) ->
-                    NavigationBarItem(
-                        selected = tab == i,
-                        onClick = {
-                            tab = i
-                            nav.navigate(route) {
-                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(icon, null) },
-                        label = { Text(label) },
-                    )
-                }
+    }
+}
+
+@Composable
+private fun Routes(vm: AppViewModel, nav: NavHostController, onFile: ((Server, Location, RemoteFile, List<RemoteFile>) -> Unit)?) {
+    NavHost(nav, startDestination = BrowseRoute) {
+        composable<BrowseRoute> {
+            BrowseScreen(
+                vm,
+                onAdd = { nav.navigate(AddServerRoute()) },
+                onEdit = { nav.navigate(AddServerRoute(it)) },
+                onServer = { s -> nav.navigate(if (s.share.isNotBlank()) Location(s.id, s.share).route() else SharesRoute(s.id)) },
+                onOpen = { nav.navigate(it.route()) },
+                onOffline = { nav.navigate(TransfersRoute) },
+            )
+        }
+        composable<RecentRoute> {
+            RecentScreen(vm) { r ->
+                val loc = Location(r.serverId, r.share, r.path)
+                nav.navigate((if (r.isDirectory) loc else loc.parent() ?: loc).route())
             }
+        }
+        composable<TransfersRoute> { TransfersScreen() }
+        composable<SettingsRoute> { SettingsScreen(vm) }
+        composable<AddServerRoute> { e ->
+            val r = e.toRoute<AddServerRoute>()
+            AddServerScreen(vm, r.id, onDone = { nav.popBackStack() }, onClose = { nav.popBackStack() })
+        }
+        composable<SharesRoute> { e ->
+            val r = e.toRoute<SharesRoute>()
+            SharesScreen(vm, r.serverId, onBack = { nav.popBackStack() }, onShare = { nav.navigate(it.route()) }, onEdit = { nav.navigate(AddServerRoute(r.serverId)) })
+        }
+        composable<FolderRoute> { e ->
+            val r = e.toRoute<FolderRoute>()
+            FolderScreen(vm, r.location, onBack = { nav.popBackStack() }, onFolder = { nav.navigate(it.route()) }, onFile = onFile)
         }
     }
 }

@@ -2,6 +2,7 @@ package dev.xyzlab.mountpoint.ui.browse
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -101,6 +102,8 @@ fun FolderScreen(
     val favorites by vm.favorites.collectAsState()
     val isFavorite = favorites.any { it.location == location }
     val scope = rememberCoroutineScope()
+    val selection by vm.selection.collectAsState()
+    val selectedPath = selection?.takeIf { it.location.serverId == location.serverId && it.location.share == location.share }?.location?.path
 
     LaunchedEffect(location, reload) {
         if (server == null) { load = Load.Failed("This server was removed"); return@LaunchedEffect }
@@ -215,13 +218,13 @@ fun FolderScreen(
                         else if (s.view == ViewMode.List) {
                             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                                 items(files, key = { it.path }) { f ->
-                                    FileRow(f, subtitle = describe(f), onClick = { open(f, files) }, onLong = { info = f })
+                                    FileRow(f, subtitle = describe(f), onClick = { open(f, files) }, onLong = { info = f }, selected = f.path == selectedPath)
                                 }
                             }
                         } else {
                             LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 items(files, key = { it.path }) { f ->
-                                    GridCell(server, location, f, onClick = { open(f, files) }, onLong = { info = f })
+                                    GridCell(server, location, f, onClick = { open(f, files) }, onLong = { info = f }, selected = f.path == selectedPath)
                                 }
                             }
                         }
@@ -267,9 +270,9 @@ private fun describe(f: RemoteFile): String {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun FileRow(f: RemoteFile, subtitle: String, onClick: () -> Unit, onLong: () -> Unit) {
+fun FileRow(f: RemoteFile, subtitle: String, onClick: () -> Unit, onLong: () -> Unit, selected: Boolean = false) {
     Row(
-        Modifier.fillMaxWidth().combinedClickableCompat(onClick, onLong).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().then(if (selected) Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primaryContainer) else Modifier).combinedClickableCompat(onClick, onLong).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -285,8 +288,8 @@ fun FileRow(f: RemoteFile, subtitle: String, onClick: () -> Unit, onLong: () -> 
 fun Modifier.combinedClickableCompat(onClick: () -> Unit, onLong: () -> Unit) = combinedClickable(onClick = onClick, onLongClick = onLong)
 
 @Composable
-private fun GridCell(server: Server?, location: Location, f: RemoteFile, onClick: () -> Unit, onLong: () -> Unit) {
-    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).combinedClickableCompat(onClick, onLong)) {
+private fun GridCell(server: Server?, location: Location, f: RemoteFile, onClick: () -> Unit, onLong: () -> Unit, selected: Boolean = false) {
+    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(8.dp)).then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)) else Modifier).background(MaterialTheme.colorScheme.surfaceContainerHigh).combinedClickableCompat(onClick, onLong)) {
         if (f.kind == FileKind.Image && server != null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { KindTile(f.kind, 36.dp) }
             AsyncImage(
