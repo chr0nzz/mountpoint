@@ -10,7 +10,7 @@ docker run --rm -d --name mountpoint-samba -p 127.0.0.1:4450:445 mountpoint-samb
 | Share | Login | Contents |
 |---|---|---|
 | `Photos` | `tester` / `mountpoint-test` | `Banff/` with 3 JPEGs from `fixtures/` and a MOV, a hidden file |
-| `Media` | `tester` / `mountpoint-test` | `Music/Album/` with 3 FLACs and an LRC, `Movies/Arrival.mkv` |
+| `Media` | `tester` / `mountpoint-test` | `Music/Album/` with 3 tagged FLACs, `cover.jpg` and an LRC, `Movies/` with `Arrival.mkv`, `Clip.mp4` and `Clip.en.srt` |
 | `Public` | Guest | `readme.txt` |
 
 Android runs the tests with `MOUNTPOINT_SMB_TEST=127.0.0.1:4450`. Without it the SMB tests are skipped. The password is a fixed test value for this container only.
