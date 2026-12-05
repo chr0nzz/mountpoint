@@ -72,10 +72,3 @@ fun RecentScreen(vm: AppViewModel, onOpen: (Recent) -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun TransfersScreen() {
-    Scaffold(topBar = { TopAppBar(title = { Text("Transfers") }) }) { padding ->
-        Column(Modifier.padding(padding)) { Empty(MpIcons.Transfers, "No transfers", "Saving, copying and offline downloads show up here.") }
-    }
-}

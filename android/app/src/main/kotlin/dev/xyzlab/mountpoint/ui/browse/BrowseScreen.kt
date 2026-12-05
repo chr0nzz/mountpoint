@@ -72,6 +72,7 @@ fun BrowseScreen(
     val servers by vm.servers.collectAsState()
     val status by vm.status.collectAsState()
     val favorites by vm.favorites.collectAsState()
+    val offline by vm.offline.collectAsState()
     val query = rememberTextFieldState()
     var menuFor by remember { mutableStateOf<String?>(null) }
     var favMenu by remember { mutableStateOf<Long?>(null) }
@@ -196,7 +197,7 @@ fun BrowseScreen(
                     Tile(MpIcons.Offline, MaterialTheme.colorScheme.primary)
                     Column {
                         Text("Offline files", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                        Text("Files kept on this phone", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if (offline.isEmpty()) "Files kept on this phone" else "${offline.size} file${if (offline.size == 1) "" else "s"} · ${Listing.size(offline.sumOf { it.size })}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
