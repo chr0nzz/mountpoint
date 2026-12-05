@@ -69,7 +69,11 @@ final class AppModel {
         status[server.id] = .checking
         do {
             var space: Space?
-            if server.share.isEmpty { _ = try await smb.shares(server) } else { space = try await smb.space(server, share: server.share) }
+            if server.share.isEmpty {
+                if let first = try await smb.shares(server).first { space = try? await smb.space(server, share: first.name) }
+            } else {
+                space = try await smb.space(server, share: server.share)
+            }
             let address = await smb.addressInUse(server.id) ?? server.host
             status[server.id] = .online(address: address, space: space)
         } catch {
