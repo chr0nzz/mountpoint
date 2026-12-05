@@ -29,6 +29,7 @@ Without `MOUNTPOINT_SMB_TEST` the SMB tests are skipped. See [`testing`](testing
 
 ```sh
 cd ios
+sh scripts/vendor.sh
 xcodegen
 xcodebuild test -project Mountpoint.xcodeproj -scheme Mountpoint -destination 'platform=iOS Simulator,name=iPhone 17'
 ```

@@ -33,3 +33,5 @@ docs/.vitepress/cache/
 
 .env
 .env.*
+
+ios/Vendor/

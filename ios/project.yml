@@ -45,6 +45,8 @@ targets:
         LSApplicationCategoryType: public.app-category.utilities
         NSLocalNetworkUsageDescription: Mountpoint connects to file servers and speakers on your network.
         NSBonjourServices: [_smb._tcp]
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         NSPhotoLibraryAddUsageDescription: Mountpoint saves the photos and videos you choose to your library.
         UIBackgroundModes: [audio]
         BGTaskSchedulerPermittedIdentifiers: [dev.xyzlab.mountpoint.transfers.*]
@@ -64,6 +66,8 @@ targets:
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
     dependencies:
       - target: MountpointWidgets
+      - framework: Vendor/MobileVLCKit.xcframework
+        embed: true
       - package: AMSMB2
       - package: GRDB
   MountpointWidgets:
