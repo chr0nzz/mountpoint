@@ -97,6 +97,10 @@ dependencies {
         implementation(libs.guava)
     }
     implementation(libs.coil)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.session)
+    implementation(libs.media3.ui.compose)
+    implementation(libs.media3.ui)
     implementation(libs.compose.adaptive)
     implementation(libs.compose.adaptive.layout)
     implementation(libs.compose.adaptive.navigation)
