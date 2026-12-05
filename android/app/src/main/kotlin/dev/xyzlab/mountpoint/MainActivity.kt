@@ -17,6 +17,13 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.xyzlab.mountpoint.data.RemoteFile
+import dev.xyzlab.mountpoint.data.FileKind
+import dev.xyzlab.mountpoint.media.VideoActivity
+import dev.xyzlab.mountpoint.transfer.Pick
+import dev.xyzlab.mountpoint.transfer.Target
+import dev.xyzlab.mountpoint.ui.player.MiniPlayer
+import dev.xyzlab.mountpoint.ui.player.MusicScreen
+import dev.xyzlab.mountpoint.ui.player.PhotoViewer
 import dev.xyzlab.mountpoint.data.Server
 import dev.xyzlab.mountpoint.ui.Selection
 import dev.xyzlab.mountpoint.ui.browse.DetailPane
@@ -67,6 +74,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object SettingsRoute
 @Serializable data object OfflineRoute
 @Serializable data object CopyRoute
+@Serializable data object MusicRoute
+@Serializable data class PhotoRoute(val serverId: String, val share: String, val folder: String, val name: String)
 @Serializable data class AddServerRoute(val id: String? = null)
 @Serializable data class SharesRoute(val serverId: String)
 @Serializable data class FolderRoute(val serverId: String, val share: String, val path: String = "") {
@@ -110,7 +119,8 @@ fun App(vm: AppViewModel) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val dest = entry?.destination
-    val showBar = dest?.hasRoute(AddServerRoute::class) != true && dest?.hasRoute(CopyRoute::class) != true
+    val fullScreen = dest?.hasRoute(MusicRoute::class) == true || dest?.hasRoute(PhotoRoute::class) == true
+    val showBar = dest?.hasRoute(AddServerRoute::class) != true && dest?.hasRoute(CopyRoute::class) != true && !fullScreen
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) {
         vm.shares.collect { ready ->
@@ -123,7 +133,12 @@ fun App(vm: AppViewModel) {
                 clipData = android.content.ClipData.newRawUri(null, ready.uris[0]).apply { ready.uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            if (ready.view) {
+                val view = Intent(Intent.ACTION_VIEW).setDataAndType(ready.uris[0], ready.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                try { context.startActivity(view) } catch (e: android.content.ActivityNotFoundException) { context.startActivity(Intent.createChooser(view, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            } else {
+                context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
         }
     }
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -134,8 +149,17 @@ fun App(vm: AppViewModel) {
     val wide = adaptive.windowSizeClass.isWidthAtLeastBreakpoint(600)
     val hinge = adaptive.windowPosture.hingeList.firstOrNull { it.isVertical }
     val density = LocalDensity.current
-    val onFile: ((Server, Location, RemoteFile, List<RemoteFile>) -> Unit)? =
-        if (wide) { server, location, file, _ -> vm.select(Selection(server, location, file)) } else null
+    val openFile: (Server, Location, RemoteFile, List<RemoteFile>) -> Unit = { server, location, file, all ->
+        val folder = location.parent() ?: location.copy(path = "")
+        when (file.kind) {
+            FileKind.Image -> nav.navigate(PhotoRoute(location.serverId, location.share, folder.path, file.name))
+            FileKind.Video -> context.startActivity(VideoActivity.intent(context, location))
+            FileKind.Audio -> { vm.playFolder(server, folder, all, file); nav.navigate(MusicRoute) }
+            else -> vm.transfer(Target.Open, listOf(Pick(server, location, file)))
+        }
+    }
+    val onFile: (Server, Location, RemoteFile, List<RemoteFile>) -> Unit =
+        if (wide) { server, location, file, all -> vm.select(Selection(server, location, file, all)) } else openFile
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val split = hinge?.let { with(density) { it.bounds.left.toDp() } } ?: (maxWidth * 0.42f).coerceIn(320.dp, 460.dp)
@@ -145,6 +169,7 @@ fun App(vm: AppViewModel) {
                 Box(Modifier.weight(1f)) {
                     Routes(vm, nav, onFile)
                 }
+                if (!fullScreen) MiniPlayer(vm) { nav.navigate(MusicRoute) }
                 if (showBar) {
                     NavigationBar {
                         tabs.forEachIndexed { i, (label, icon, route) ->
@@ -172,14 +197,14 @@ fun App(vm: AppViewModel) {
             if (wide) {
                 Spacer(Modifier.width(gap))
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                DetailPane(vm, Modifier.weight(1f), onCopy = { nav.navigate(CopyRoute) })
+                DetailPane(vm, Modifier.weight(1f), onCopy = { nav.navigate(CopyRoute) }, onOpen = openFile)
             }
         }
     }
 }
 
 @Composable
-private fun Routes(vm: AppViewModel, nav: NavHostController, onFile: ((Server, Location, RemoteFile, List<RemoteFile>) -> Unit)?) {
+private fun Routes(vm: AppViewModel, nav: NavHostController, onFile: (Server, Location, RemoteFile, List<RemoteFile>) -> Unit) {
     NavHost(nav, startDestination = BrowseRoute) {
         composable<BrowseRoute> {
             BrowseScreen(
@@ -198,6 +223,11 @@ private fun Routes(vm: AppViewModel, nav: NavHostController, onFile: ((Server, L
             }
         }
         composable<TransfersRoute> { TransfersScreen(vm) }
+        composable<MusicRoute> { MusicScreen(vm, onBack = { nav.popBackStack() }) }
+        composable<PhotoRoute> { e ->
+            val r = e.toRoute<PhotoRoute>()
+            PhotoViewer(vm, Location(r.serverId, r.share, r.folder), r.name, onBack = { nav.popBackStack() })
+        }
         composable<OfflineRoute> { OfflineScreen(vm, onBack = { nav.popBackStack() }) }
         composable<CopyRoute> { CopyScreen(vm, onDone = { nav.popBackStack() }) }
         composable<SettingsRoute> { SettingsScreen(vm) }

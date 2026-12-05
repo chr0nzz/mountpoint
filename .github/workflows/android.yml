@@ -57,7 +57,7 @@ jobs:
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleRelease
 
       - name: Make sure the SMB tests ran
-        run: grep -q 'tests="17" skipped="0"' app/build/test-results/testDebugUnitTest/TEST-dev.xyzlab.mountpoint.smb.SmbPoolTest.xml
+        run: grep -q 'tests="19" skipped="0"' app/build/test-results/testDebugUnitTest/TEST-dev.xyzlab.mountpoint.smb.SmbPoolTest.xml
 
       - name: Upload reports
         if: failure()

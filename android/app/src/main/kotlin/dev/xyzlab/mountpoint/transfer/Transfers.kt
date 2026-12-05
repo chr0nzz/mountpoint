@@ -45,6 +45,7 @@ sealed interface Target {
     data object Downloads : Target { override val verb = "Saved to Downloads" }
     data class Folder(val tree: Uri, val label: String) : Target { override val verb = "Saved to $label" }
     data object Share : Target { override val verb = "Shared" }
+    data object Open : Target { override val verb = "Opened" }
     data class Copy(val server: Server, val folder: Location) : Target { override val verb = "Copied to ${server.name}" }
     data object Offline : Target { override val verb = "Kept offline" }
 }
@@ -70,7 +71,7 @@ data class TransferJob(
     val active: Boolean get() = state == JobState.Queued || state == JobState.Running
 }
 
-data class ShareReady(val uris: List<Uri>, val mime: String)
+data class ShareReady(val uris: List<Uri>, val mime: String, val view: Boolean = false)
 
 data class Planned(val pick: Pick, val location: Location, val relative: String, val file: RemoteFile)
 
@@ -179,16 +180,16 @@ class TransferManager(
                     Target.Gallery -> toMediaStore(p, Plan.galleryCollection(p.file.kind)!!, id, base)
                     Target.Downloads -> toMediaStore(p, MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) to "Download/Mountpoint", id, base)
                     is Target.Folder -> toTree(t.tree, p, id, base)
-                    Target.Share -> shared += toShareCache(id, p, base)
+                    Target.Share, Target.Open -> shared += toShareCache(id, p, base)
                     is Target.Copy -> toServer(t, p, id, base)
                     Target.Offline -> toOffline(p, id, base)
                 }
                 base += p.file.size
                 set(id) { it.copy(bytes = base, files = it.files + 1) }
             }
-            if (start.target == Target.Share) {
+            if (start.target == Target.Share || start.target == Target.Open) {
                 val uris = shared.map { FileProvider.getUriForFile(context, "${context.packageName}.files", it) }
-                _shares.tryEmit(ShareReady(uris, Plan.sharedMime(shared.map { it.name })))
+                _shares.tryEmit(ShareReady(uris, Plan.sharedMime(shared.map { it.name }), view = start.target == Target.Open))
             }
             set(id) { it.copy(state = JobState.Done, bytes = it.total) }
         } catch (e: CancellationException) {

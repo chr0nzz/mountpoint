@@ -1,0 +1,353 @@
+package dev.xyzlab.mountpoint.ui.player
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.Player
+import coil3.compose.AsyncImage
+import dev.xyzlab.mountpoint.data.FileKind
+import dev.xyzlab.mountpoint.data.Listing
+import dev.xyzlab.mountpoint.data.Location
+import dev.xyzlab.mountpoint.data.RemoteFile
+import dev.xyzlab.mountpoint.data.Server
+import dev.xyzlab.mountpoint.media.LyricLine
+import dev.xyzlab.mountpoint.media.Lyrics
+import dev.xyzlab.mountpoint.media.clock
+import dev.xyzlab.mountpoint.smb.RemoteImage
+import dev.xyzlab.mountpoint.transfer.Pick
+import dev.xyzlab.mountpoint.transfer.Target
+import dev.xyzlab.mountpoint.ui.AppViewModel
+import dev.xyzlab.mountpoint.ui.Load
+import dev.xyzlab.mountpoint.ui.components.Empty
+import dev.xyzlab.mountpoint.ui.components.KindTile
+import dev.xyzlab.mountpoint.ui.icons.MpIcons
+import dev.xyzlab.mountpoint.ui.transfer.rememberNotificationAsk
+import kotlinx.coroutines.launch
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+private fun ZoomableImage(model: Any, description: String, onZoom: (Boolean) -> Unit, onTap: () -> Unit) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    Box(
+        Modifier.fillMaxSize()
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { onTap() },
+                    onDoubleTap = { tap ->
+                        if (scale > 1f) { scale = 1f; offset = Offset.Zero } else { scale = 2.5f; offset = (Offset(size.width / 2f, size.height / 2f) - tap) * 1.5f }
+                        onZoom(scale > 1f)
+                    },
+                )
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val zoom = event.calculateZoom()
+                        val pinching = event.changes.count { it.pressed } > 1
+                        if (pinching || scale > 1f) {
+                            val next = (scale * zoom).coerceIn(1f, 6f)
+                            scale = next
+                            offset = if (next == 1f) Offset.Zero else offset + event.calculatePan()
+                            onZoom(next > 1f)
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        AsyncImage(
+            model = model,
+            contentDescription = description,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun PhotoViewer(vm: AppViewModel, folder: Location, start: String, onBack: () -> Unit) {
+    val server = vm.server(folder.serverId)
+    var photos by remember { mutableStateOf<Load<List<RemoteFile>>>(Load.Loading) }
+    val settings by vm.settings.collectAsState()
+    LaunchedEffect(folder) {
+        photos = if (server == null) Load.Failed("This server was removed") else when (val r = vm.list(server, folder)) {
+            is Load.Ready -> Load.Ready(r.value.filter { it.kind == FileKind.Image && (settings?.showHidden == true || !it.hidden) }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }))
+            else -> r
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        when (val p = photos) {
+            Load.Loading -> LinearWavyProgressIndicator(Modifier.align(Alignment.Center))
+            is Load.Failed -> Empty(MpIcons.Image, "Can't open these photos", p.reason)
+            is Load.Ready -> if (server != null && p.value.isNotEmpty()) Gallery(vm, server, folder, p.value, start, onBack)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Gallery(vm: AppViewModel, server: Server, folder: Location, photos: List<RemoteFile>, start: String, onBack: () -> Unit) {
+    val first = photos.indexOfFirst { it.name == start }.coerceAtLeast(0)
+    val pager = rememberPagerState(first) { photos.size }
+    val strip = rememberLazyListState(first)
+    val scope = rememberCoroutineScope()
+    var chrome by remember { mutableStateOf(true) }
+    var zoomed by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf(false) }
+    val ask = rememberNotificationAsk()
+    val current = photos[pager.currentPage]
+    LaunchedEffect(pager.currentPage) { strip.animateScrollToItem((pager.currentPage - 2).coerceAtLeast(0)); vm.touch(folder.copy(path = current.path), false) }
+
+    HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, beyondViewportPageCount = 1) { page ->
+        val f = photos[page]
+        ZoomableImage(RemoteImage(server, folder.copy(path = f.path), f.modified), f.name, onZoom = { zoomed = it }, onTap = { chrome = !chrome })
+    }
+    AnimatedVisibility(chrome, enter = fadeIn(), exit = fadeOut()) {
+        Box(Modifier.fillMaxSize()) {
+            TopAppBar(
+                modifier = Modifier.background(Color.Black.copy(alpha = 0.45f)),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, titleContentColor = Color.White, navigationIconContentColor = Color.White, actionIconContentColor = Color.White),
+                navigationIcon = { IconButton(onClick = onBack) { Icon(MpIcons.Back, "Back") } },
+                title = {
+                    Column {
+                        Text(current.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${pager.currentPage + 1} of ${photos.size}", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
+                    }
+                },
+                actions = { IconButton(onClick = { info = !info }) { Icon(MpIcons.Info, "Info") } },
+            )
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).navigationBarsPadding().padding(vertical = 8.dp)) {
+                if (info) {
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                        Text(Listing.size(current.size) + " · " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(current.modified)), color = Color.White)
+                        Text((listOf(server.name) + folder.crumbs).joinToString(" › "), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                LazyRow(state = strip, horizontalArrangement = Arrangement.spacedBy(3.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) {
+                    itemsIndexed(photos, key = { _, f -> f.path }) { i, f ->
+                        AsyncImage(
+                            model = RemoteImage(server, folder.copy(path = f.path), f.modified),
+                            contentDescription = f.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(if (i == pager.currentPage) 52.dp else 40.dp, 52.dp).clip(RoundedCornerShape(6.dp))
+                                .then(if (i == pager.currentPage) Modifier.border(2.dp, Color.White, RoundedCornerShape(6.dp)) else Modifier)
+                                .clickable { scope.launch { pager.animateScrollToPage(i) } },
+                        )
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    val pick = listOf(Pick(server, folder.copy(path = current.path), current))
+                    IconButton(onClick = { ask(); vm.transfer(Target.Share, pick) }) { Icon(MpIcons.Share, "Share", tint = Color.White) }
+                    IconButton(onClick = { ask(); vm.transfer(Target.Gallery, pick) }) { Icon(MpIcons.Download, "Save to Pictures", tint = Color.White) }
+                    IconButton(onClick = { ask(); vm.transfer(Target.Offline, pick) }) { Icon(MpIcons.Offline, "Keep offline", tint = Color.White) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Artwork(model: Any?, modifier: Modifier, corner: Int = 28) {
+    Box(modifier.clip(RoundedCornerShape(corner.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+        Icon(MpIcons.Music, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (model != null) AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+fun MiniPlayer(vm: AppViewModel, onOpen: () -> Unit) {
+    val state by vm.music.state.collectAsState()
+    if (!state.active) return
+    Surface(
+        Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onOpen),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Box {
+            Row(Modifier.padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Artwork(state.metadata.artworkData ?: state.metadata.artworkUri, Modifier.size(48.dp), 12)
+                Column(Modifier.weight(1f)) {
+                    Text(state.metadata.title?.toString() ?: "", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text((state.metadata.artist ?: state.metadata.albumTitle)?.toString() ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                FilledTonalIconButton(onClick = vm.music::toggle, shape = RoundedCornerShape(14.dp)) { Icon(if (state.playing) MpIcons.Pause else MpIcons.Play, if (state.playing) "Pause" else "Play") }
+                IconButton(onClick = vm.music::next) { Icon(MpIcons.Next, "Next") }
+            }
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(state.fraction).height(3.dp).background(MaterialTheme.colorScheme.primary))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MusicScreen(vm: AppViewModel, onBack: () -> Unit) {
+    val state by vm.music.state.collectAsState()
+    val queue by vm.music.queue.collectAsState()
+    val lyrics by vm.lyrics.collectAsState()
+    var panel by remember { mutableStateOf(0) }
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(state.item?.mediaId) { vm.loadLyrics(state.item?.mediaId) }
+
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding().navigationBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(MpIcons.Down, "Close") }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Playing from", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(state.metadata.albumTitle?.toString() ?: "", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = { vm.music.stop(); onBack() }) { Icon(MpIcons.Close, "Stop") }
+        }
+        if (!state.active) {
+            Empty(MpIcons.Music, "Nothing playing", "Open a song in a folder to play the folder.")
+            return@Column
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp)) {
+            when (panel) {
+                1 -> LyricsView(lyrics, state.positionMs) { vm.music.seek(it) }
+                2 -> LazyColumn(Modifier.fillMaxSize()) {
+                    itemsIndexed(queue, key = { i, it -> it.mediaId + i }) { i, item ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (i == state.index) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                                .clickable { vm.music.jump(i) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text("${i + 1}", Modifier.width(28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(item.mediaMetadata.title?.toString() ?: "", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (i == state.index) FontWeight.SemiBold else FontWeight.Normal)
+                        }
+                    }
+                }
+                else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+                    Artwork(state.metadata.artworkData ?: state.metadata.artworkUri, Modifier.fillMaxWidth().aspectRatio(1f), 32)
+                }
+            }
+        }
+        Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
+            Text(state.metadata.title?.toString() ?: "", style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(state.metadata.artist?.toString(), state.metadata.albumTitle?.toString()).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            Spacer(Modifier.height(8.dp))
+            Slider(
+                value = dragging ?: state.fraction,
+                onValueChange = { dragging = it },
+                onValueChangeFinished = { dragging?.let { vm.music.seek((it * state.durationMs).toLong()) }; dragging = null },
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(clock(dragging?.let { (it * state.durationMs).toLong() } ?: state.positionMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(clock(state.durationMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalIconButton(onClick = vm.music::previous, modifier = Modifier.size(56.dp)) { Icon(MpIcons.Previous, "Previous") }
+                FilledIconButton(onClick = vm.music::toggle, modifier = Modifier.size(width = 120.dp, height = 72.dp), shape = RoundedCornerShape(24.dp)) {
+                    Icon(if (state.playing) MpIcons.Pause else MpIcons.Play, if (state.playing) "Pause" else "Play", Modifier.size(32.dp))
+                }
+                FilledTonalIconButton(onClick = vm.music::next, modifier = Modifier.size(56.dp)) { Icon(MpIcons.Next, "Next") }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+                IconButton(onClick = vm.music::shuffle) { Icon(MpIcons.Shuffle, "Shuffle", tint = if (state.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
+                IconButton(onClick = { panel = if (panel == 1) 0 else 1 }) { Icon(MpIcons.Lyrics, "Lyrics", tint = if (panel == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
+                IconButton(onClick = { panel = if (panel == 2) 0 else 2 }) { Icon(MpIcons.Queue, "Queue", tint = if (panel == 2) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
+                IconButton(onClick = vm.music::repeat) {
+                    Box {
+                        Icon(MpIcons.Repeat, "Repeat", tint = if (state.repeat != Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (state.repeat == Player.REPEAT_MODE_ONE) Text("1", Modifier.align(Alignment.BottomEnd), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricsView(lines: List<LyricLine>, position: Long, onSeek: (Long) -> Unit) {
+    if (lines.isEmpty()) {
+        Empty(MpIcons.Lyrics, "No lyrics", "Put an .lrc file with the same name next to the song.")
+        return
+    }
+    val current = Lyrics.current(lines, position)
+    val list = rememberLazyListState()
+    LaunchedEffect(current) { if (current >= 0) list.animateScrollToItem((current - 2).coerceAtLeast(0)) }
+    LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        itemsIndexed(lines) { i, line ->
+            Text(
+                line.text.ifEmpty { "♪" },
+                Modifier.fillMaxWidth().clickable { onSeek(line.timeMs) }.alpha(if (i == current) 1f else 0.45f),
+                style = if (i == current) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                fontWeight = if (i == current) FontWeight.Bold else FontWeight.Medium,
+                textAlign = TextAlign.Start,
+            )
+        }
+    }
+}

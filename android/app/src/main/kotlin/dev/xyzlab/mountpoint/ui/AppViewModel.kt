@@ -6,6 +6,12 @@ import androidx.lifecycle.viewModelScope
 import dev.xyzlab.mountpoint.MountpointApp
 import dev.xyzlab.mountpoint.data.Favorite
 import dev.xyzlab.mountpoint.data.OfflineFile
+import dev.xyzlab.mountpoint.media.LyricLine
+import dev.xyzlab.mountpoint.media.Lyrics
+import dev.xyzlab.mountpoint.media.MediaUri
+import dev.xyzlab.mountpoint.media.Music
+import dev.xyzlab.mountpoint.media.Queue
+import androidx.core.net.toUri
 import dev.xyzlab.mountpoint.provider.MountpointProvider
 import dev.xyzlab.mountpoint.transfer.Pick
 import dev.xyzlab.mountpoint.transfer.Target
@@ -31,7 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import java.util.UUID
 
-data class Selection(val server: Server, val location: Location, val file: RemoteFile)
+data class Selection(val server: Server, val location: Location, val file: RemoteFile, val siblings: List<RemoteFile> = emptyList())
 
 sealed interface Status {
     data object Checking : Status
@@ -57,6 +63,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _status = MutableStateFlow<Map<String, Status>>(emptyMap())
     val status: StateFlow<Map<String, Status>> = _status.asStateFlow()
+
+    val music = Music(app, viewModelScope)
+    private val _lyrics = MutableStateFlow<List<LyricLine>>(emptyList())
+    val lyrics: StateFlow<List<LyricLine>> = _lyrics.asStateFlow()
+    private var lyricsFor: String? = null
+
+    fun playFolder(server: Server, folder: Location, files: List<RemoteFile>, file: RemoteFile) {
+        val items = Queue.audio(folder, files, folder.name)
+        val start = items.indexOfFirst { MediaUri.parse(it.localConfiguration!!.uri)?.path == file.path }.coerceAtLeast(0)
+        music.play(items, start)
+    }
+
+    fun loadLyrics(mediaId: String?) {
+        if (mediaId == lyricsFor) return
+        lyricsFor = mediaId
+        _lyrics.value = emptyList()
+        val location = mediaId?.let { MediaUri.parse(it.toUri()) } ?: return
+        val server = server(location.serverId) ?: return
+        viewModelScope.launch {
+            val lrc = location.copy(path = (location.parent()?.path ?: "").let { p -> if (p.isEmpty()) Lyrics.sidecarName(location.name) else "$p/${Lyrics.sidecarName(location.name)}" })
+            val text = runCatching {
+                val info = mp.pool.stat(server, lrc) ?: return@runCatching null
+                if (info.size > 512 * 1024) return@runCatching null
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { mp.pool.read(server, lrc).use { String(it.readBytes()) } }
+            }.getOrNull() ?: return@launch
+            if (lyricsFor == mediaId) _lyrics.value = Lyrics.parse(text)
+        }
+    }
 
     val jobs = mp.transfers.jobs
     val history = mp.transfers.history.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -234,6 +268,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         mp.discovery.stop()
+        music.release()
     }
 
     companion object {

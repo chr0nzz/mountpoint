@@ -10,6 +10,8 @@ import coil3.key.Keyer
 import coil3.request.Options
 import dev.xyzlab.mountpoint.data.Location
 import dev.xyzlab.mountpoint.data.Server
+import kotlinx.coroutines.flow.first
+import androidx.core.net.toUri
 import okio.Buffer
 
 data class RemoteImage(val server: Server, val location: Location, val modified: Long)
@@ -30,5 +32,19 @@ class RemoteImageFetcher(private val pool: SmbPool, private val data: RemoteImag
 
     companion object {
         const val MAX_BYTES = 60L * 1024 * 1024
+    }
+}
+
+class MediaArtFetcher(private val app: dev.xyzlab.mountpoint.MountpointApp, private val uri: coil3.Uri, private val options: Options) : Fetcher {
+    override suspend fun fetch(): FetchResult {
+        val location = dev.xyzlab.mountpoint.media.MediaUri.parse(uri.toString().toUri()) ?: throw SmbException("Not found")
+        val server = app.db.servers().all().first().firstOrNull { it.id == location.serverId } ?: throw SmbException("Not found")
+        val bytes = app.pool.thumbnail(server, location, RemoteImageFetcher.MAX_BYTES)
+        return SourceFetchResult(ImageSource(Buffer().write(bytes), options.fileSystem), null, DataSource.NETWORK)
+    }
+
+    class Factory(private val app: dev.xyzlab.mountpoint.MountpointApp) : Fetcher.Factory<coil3.Uri> {
+        override fun create(data: coil3.Uri, options: Options, imageLoader: ImageLoader): Fetcher? =
+            if (data.scheme == dev.xyzlab.mountpoint.media.MediaUri.SCHEME) MediaArtFetcher(app, data, options) else null
     }
 }

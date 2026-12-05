@@ -32,6 +32,7 @@ class MountpointApp : Application(), SingletonImageLoader.Factory {
         .components {
             add(RemoteImageFetcher.Factory(pool))
             add(RemoteImageFetcher.Key)
+            add(dev.xyzlab.mountpoint.smb.MediaArtFetcher.Factory(this@MountpointApp))
         }
         .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.2).build() }
         .crossfade(true)

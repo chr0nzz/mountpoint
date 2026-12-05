@@ -55,7 +55,7 @@ import java.util.Date
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DetailPane(vm: AppViewModel, modifier: Modifier = Modifier, onCopy: () -> Unit = {}) {
+fun DetailPane(vm: AppViewModel, modifier: Modifier = Modifier, onCopy: () -> Unit = {}, onOpen: (dev.xyzlab.mountpoint.data.Server, dev.xyzlab.mountpoint.data.Location, dev.xyzlab.mountpoint.data.RemoteFile, List<dev.xyzlab.mountpoint.data.RemoteFile>) -> Unit = { _, _, _, _ -> }) {
     val selection by vm.selection.collectAsState()
     val s = selection
     var sheet by remember { mutableStateOf(false) }
@@ -88,7 +88,11 @@ fun DetailPane(vm: AppViewModel, modifier: Modifier = Modifier, onCopy: () -> Un
             }
             val pick = listOf(Pick(s.server, s.location, f))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { sheet = true }) { Icon(MpIcons.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Save") }
+                Button(onClick = { onOpen(s.server, s.location, f, s.siblings) }) {
+                    Icon(if (f.kind == FileKind.Audio || f.kind == FileKind.Video) MpIcons.Play else MpIcons.Fullscreen, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                    Text(if (f.kind == FileKind.Audio || f.kind == FileKind.Video) "Play" else "Open")
+                }
+                FilledTonalButton(onClick = { sheet = true }) { Icon(MpIcons.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Save") }
                 FilledTonalButton(onClick = { ask(); vm.transfer(Target.Share, pick) }) { Icon(MpIcons.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Share") }
                 OutlinedButton(onClick = { vm.prepareCopy(pick); onCopy() }) { Icon(MpIcons.Copy, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Copy to…") }
                 OutlinedButton(onClick = { ask(); vm.transfer(Target.Offline, pick) }) { Icon(MpIcons.Offline, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Keep offline") }
