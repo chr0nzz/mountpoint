@@ -5,6 +5,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.xyzlab.mountpoint.MountpointApp
 import dev.xyzlab.mountpoint.data.Favorite
+import dev.xyzlab.mountpoint.data.OfflineFile
+import dev.xyzlab.mountpoint.provider.MountpointProvider
+import dev.xyzlab.mountpoint.transfer.Pick
+import dev.xyzlab.mountpoint.transfer.Target
 import dev.xyzlab.mountpoint.data.Location
 import dev.xyzlab.mountpoint.data.Recent
 import dev.xyzlab.mountpoint.data.RemoteFile
@@ -53,6 +57,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _status = MutableStateFlow<Map<String, Status>>(emptyMap())
     val status: StateFlow<Map<String, Status>> = _status.asStateFlow()
+
+    val jobs = mp.transfers.jobs
+    val history = mp.transfers.history.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val offline = mp.db.offline().all().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val shares = mp.transfers.shares
+
+    private val _pendingCopy = MutableStateFlow<List<Pick>>(emptyList())
+    val pendingCopy: StateFlow<List<Pick>> = _pendingCopy.asStateFlow()
+
+    fun transfer(target: Target, picks: List<Pick>) {
+        if (picks.isNotEmpty()) mp.transfers.enqueue(target, picks)
+    }
+
+    fun prepareCopy(picks: List<Pick>) {
+        _pendingCopy.value = picks
+    }
+
+    fun copyTo(server: Server, folder: Location) {
+        transfer(Target.Copy(server, folder), _pendingCopy.value)
+        _pendingCopy.value = emptyList()
+    }
+
+    fun cancelTransfer(id: String) = mp.transfers.cancel(id)
+
+    fun clearTransfers() = mp.transfers.clearFinished()
+
+    fun removeOffline(file: OfflineFile) {
+        viewModelScope.launch { mp.transfers.removeOffline(file) }
+    }
+
+    fun offlineUri(file: OfflineFile): android.net.Uri? {
+        val f = java.io.File(file.localPath)
+        if (!f.exists() || !f.canonicalPath.startsWith(mp.transfers.offlineRoot.canonicalPath)) return null
+        return androidx.core.content.FileProvider.getUriForFile(getApplication(), getApplication<Application>().packageName + ".files", f)
+    }
 
     private val _selection = MutableStateFlow<Selection?>(null)
     val selection: StateFlow<Selection?> = _selection.asStateFlow()
@@ -105,6 +144,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (saved.guest) mp.secrets.remove(id) else if (password != null) mp.secrets.put(id, password)
             mp.db.servers().save(saved)
             mp.pool.forget(id)
+            MountpointProvider.notifyRoots(getApplication())
             check(saved)
             done(id)
         }
@@ -113,10 +153,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun delete(id: String) {
         viewModelScope.launch {
             mp.pool.forget(id)
+            mp.transfers.removeServer(id)
             mp.secrets.remove(id)
             mp.db.favorites().removeServer(id)
             mp.db.recents().removeServer(id)
             mp.db.servers().delete(id)
+            MountpointProvider.notifyRoots(getApplication())
             _status.update { it - id }
         }
     }

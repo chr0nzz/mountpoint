@@ -51,7 +51,11 @@ import dev.xyzlab.mountpoint.ui.browse.BrowseScreen
 import dev.xyzlab.mountpoint.ui.browse.FolderScreen
 import dev.xyzlab.mountpoint.ui.browse.RecentScreen
 import dev.xyzlab.mountpoint.ui.browse.SharesScreen
-import dev.xyzlab.mountpoint.ui.browse.TransfersScreen
+import dev.xyzlab.mountpoint.ui.transfer.CopyScreen
+import dev.xyzlab.mountpoint.ui.transfer.OfflineScreen
+import dev.xyzlab.mountpoint.ui.transfer.TransfersScreen
+import android.content.Intent
+import androidx.compose.runtime.LaunchedEffect
 import dev.xyzlab.mountpoint.ui.icons.MpIcons
 import dev.xyzlab.mountpoint.ui.settings.SettingsScreen
 import dev.xyzlab.mountpoint.ui.theme.MountpointTheme
@@ -61,6 +65,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object RecentRoute
 @Serializable data object TransfersRoute
 @Serializable data object SettingsRoute
+@Serializable data object OfflineRoute
+@Serializable data object CopyRoute
 @Serializable data class AddServerRoute(val id: String? = null)
 @Serializable data class SharesRoute(val serverId: String)
 @Serializable data class FolderRoute(val serverId: String, val share: String, val path: String = "") {
@@ -104,7 +110,22 @@ fun App(vm: AppViewModel) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val dest = entry?.destination
-    val showBar = dest?.hasRoute(AddServerRoute::class) != true
+    val showBar = dest?.hasRoute(AddServerRoute::class) != true && dest?.hasRoute(CopyRoute::class) != true
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) {
+        vm.shares.collect { ready ->
+            val send = if (ready.uris.size == 1) {
+                Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, ready.uris[0])
+            } else {
+                Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(ready.uris))
+            }.apply {
+                type = ready.mime
+                clipData = android.content.ClipData.newRawUri(null, ready.uris[0]).apply { ready.uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val top = tabs.indexOfFirst { t -> dest?.hierarchy?.any { it.hasRoute(t.third::class) } == true }
     if (top >= 0 && top != tab) tab = top
@@ -130,6 +151,10 @@ fun App(vm: AppViewModel) {
                             NavigationBarItem(
                                 selected = tab == i,
                                 onClick = {
+                                    if (tab == i) {
+                                        nav.popBackStack(route, inclusive = false)
+                                        return@NavigationBarItem
+                                    }
                                     tab = i
                                     nav.navigate(route) {
                                         popUpTo(nav.graph.findStartDestination().id) { saveState = true }
@@ -147,7 +172,7 @@ fun App(vm: AppViewModel) {
             if (wide) {
                 Spacer(Modifier.width(gap))
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                DetailPane(vm, Modifier.weight(1f))
+                DetailPane(vm, Modifier.weight(1f), onCopy = { nav.navigate(CopyRoute) })
             }
         }
     }
@@ -163,7 +188,7 @@ private fun Routes(vm: AppViewModel, nav: NavHostController, onFile: ((Server, L
                 onEdit = { nav.navigate(AddServerRoute(it)) },
                 onServer = { s -> nav.navigate(if (s.share.isNotBlank()) Location(s.id, s.share).route() else SharesRoute(s.id)) },
                 onOpen = { nav.navigate(it.route()) },
-                onOffline = { nav.navigate(TransfersRoute) },
+                onOffline = { nav.navigate(OfflineRoute) },
             )
         }
         composable<RecentRoute> {
@@ -172,7 +197,9 @@ private fun Routes(vm: AppViewModel, nav: NavHostController, onFile: ((Server, L
                 nav.navigate((if (r.isDirectory) loc else loc.parent() ?: loc).route())
             }
         }
-        composable<TransfersRoute> { TransfersScreen() }
+        composable<TransfersRoute> { TransfersScreen(vm) }
+        composable<OfflineRoute> { OfflineScreen(vm, onBack = { nav.popBackStack() }) }
+        composable<CopyRoute> { CopyScreen(vm, onDone = { nav.popBackStack() }) }
         composable<SettingsRoute> { SettingsScreen(vm) }
         composable<AddServerRoute> { e ->
             val r = e.toRoute<AddServerRoute>()
@@ -184,7 +211,7 @@ private fun Routes(vm: AppViewModel, nav: NavHostController, onFile: ((Server, L
         }
         composable<FolderRoute> { e ->
             val r = e.toRoute<FolderRoute>()
-            FolderScreen(vm, r.location, onBack = { nav.popBackStack() }, onFolder = { nav.navigate(it.route()) }, onFile = onFile)
+            FolderScreen(vm, r.location, onBack = { nav.popBackStack() }, onFolder = { nav.navigate(it.route()) }, onFile = onFile, onCopy = { nav.navigate(CopyRoute) })
         }
     }
 }

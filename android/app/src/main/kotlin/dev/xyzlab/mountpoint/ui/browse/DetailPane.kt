@@ -2,6 +2,21 @@ package dev.xyzlab.mountpoint.ui.browse
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import dev.xyzlab.mountpoint.transfer.Pick
+import dev.xyzlab.mountpoint.transfer.Target
+import dev.xyzlab.mountpoint.ui.transfer.ActionSheet
+import dev.xyzlab.mountpoint.ui.transfer.rememberNotificationAsk
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,10 +53,13 @@ import dev.xyzlab.mountpoint.ui.icons.MpIcons
 import java.text.DateFormat
 import java.util.Date
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DetailPane(vm: AppViewModel, modifier: Modifier = Modifier) {
+fun DetailPane(vm: AppViewModel, modifier: Modifier = Modifier, onCopy: () -> Unit = {}) {
     val selection by vm.selection.collectAsState()
     val s = selection
+    var sheet by remember { mutableStateOf(false) }
+    val ask = rememberNotificationAsk()
     Box(modifier.fillMaxSize().statusBarsPadding()) {
         if (s == null) {
             Empty(MpIcons.Logo, "Nothing selected", "Pick a file to see it here.")
@@ -68,6 +86,14 @@ fun DetailPane(vm: AppViewModel, modifier: Modifier = Modifier) {
                     )
                 }
             }
+            val pick = listOf(Pick(s.server, s.location, f))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { sheet = true }) { Icon(MpIcons.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Save") }
+                FilledTonalButton(onClick = { ask(); vm.transfer(Target.Share, pick) }) { Icon(MpIcons.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Share") }
+                OutlinedButton(onClick = { vm.prepareCopy(pick); onCopy() }) { Icon(MpIcons.Copy, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Copy to…") }
+                OutlinedButton(onClick = { ask(); vm.transfer(Target.Offline, pick) }) { Icon(MpIcons.Offline, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Keep offline") }
+            }
+            if (sheet) ActionSheet(vm, pick, onDismiss = { sheet = false }, onCopy = { vm.prepareCopy(pick); onCopy() })
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 16.dp, vertical = 6.dp)) {
                 Line("Size", Listing.size(f.size))
                 Line("Modified", DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(f.modified)))

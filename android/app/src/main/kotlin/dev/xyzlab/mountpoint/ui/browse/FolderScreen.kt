@@ -24,7 +24,12 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import dev.xyzlab.mountpoint.transfer.Pick
+import dev.xyzlab.mountpoint.transfer.Target
+import dev.xyzlab.mountpoint.ui.transfer.ActionSheet
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -86,6 +91,7 @@ fun FolderScreen(
     onBack: () -> Unit,
     onFolder: (Location) -> Unit,
     onFile: ((Server, Location, RemoteFile, List<RemoteFile>) -> Unit)? = null,
+    onCopy: () -> Unit = {},
 ) {
     val server = vm.server(location.serverId)
     val settings by vm.settings.collectAsState()
@@ -103,6 +109,12 @@ fun FolderScreen(
     val isFavorite = favorites.any { it.location == location }
     val scope = rememberCoroutineScope()
     val selection by vm.selection.collectAsState()
+    var picked by remember(location) { mutableStateOf(setOf<String>()) }
+    var sheet by remember { mutableStateOf<List<Pick>?>(null) }
+    val selecting = picked.isNotEmpty()
+    val loaded = (load as? Load.Ready)?.value.orEmpty()
+    fun picks(paths: Set<String>) = if (server == null) emptyList() else loaded.filter { it.path in paths }.map { Pick(server, location.copy(path = it.path), it) }
+    BackHandler(selecting) { picked = emptySet() }
     val selectedPath = selection?.takeIf { it.location.serverId == location.serverId && it.location.share == location.share }?.location?.path
 
     LaunchedEffect(location, reload) {
@@ -114,7 +126,12 @@ fun FolderScreen(
 
     LaunchedEffect(location) { vm.touch(location, true) }
 
+    fun toggle(file: RemoteFile) {
+        picked = if (file.path in picked) picked - file.path else picked + file.path
+    }
+
     fun open(file: RemoteFile, all: List<RemoteFile>) {
+        if (selecting) { toggle(file); return }
         val target = location.copy(path = file.path)
         if (file.isDirectory) onFolder(target) else if (server != null) {
             vm.touch(target, false)
@@ -124,7 +141,15 @@ fun FolderScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            if (selecting) TopAppBar(
+                navigationIcon = { IconButton(onClick = { picked = emptySet() }) { Icon(MpIcons.Close, "Clear selection") } },
+                title = { Text("${picked.size} selected") },
+                actions = {
+                    IconButton(onClick = { picked = loaded.filter { s.showHidden || !it.hidden }.map { it.path }.toSet() }) { Icon(MpIcons.Check, "Select all") }
+                    IconButton(onClick = { vm.transfer(Target.Share, picks(picked)); picked = emptySet() }) { Icon(MpIcons.Share, "Share") }
+                    IconButton(onClick = { sheet = picks(picked) }) { Icon(MpIcons.More, "More") }
+                },
+            ) else TopAppBar(
                 navigationIcon = { IconButton(onClick = onBack) { Icon(MpIcons.Back, "Back") } },
                 title = {
                     Column {
@@ -218,13 +243,13 @@ fun FolderScreen(
                         else if (s.view == ViewMode.List) {
                             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                                 items(files, key = { it.path }) { f ->
-                                    FileRow(f, subtitle = describe(f), onClick = { open(f, files) }, onLong = { info = f }, selected = f.path == selectedPath)
+                                    FileRow(f, subtitle = describe(f), onClick = { open(f, files) }, onLong = { toggle(f) }, selected = f.path == selectedPath || f.path in picked, checked = if (selecting) f.path in picked else null)
                                 }
                             }
                         } else {
                             LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 items(files, key = { it.path }) { f ->
-                                    GridCell(server, location, f, onClick = { open(f, files) }, onLong = { info = f }, selected = f.path == selectedPath)
+                                    GridCell(server, location, f, onClick = { open(f, files) }, onLong = { toggle(f) }, selected = f.path == selectedPath || f.path in picked, checked = if (selecting) f.path in picked else null)
                                 }
                             }
                         }
@@ -232,6 +257,15 @@ fun FolderScreen(
                 }
             }
         }
+    }
+
+    sheet?.let { list ->
+        ActionSheet(
+            vm, list,
+            onDismiss = { sheet = null; picked = emptySet() },
+            onCopy = { vm.prepareCopy(list); onCopy() },
+            onInfo = if (list.size == 1) ({ info = list[0].file }) else null,
+        )
     }
 
     info?.let { f ->
@@ -270,7 +304,7 @@ private fun describe(f: RemoteFile): String {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun FileRow(f: RemoteFile, subtitle: String, onClick: () -> Unit, onLong: () -> Unit, selected: Boolean = false) {
+fun FileRow(f: RemoteFile, subtitle: String, onClick: () -> Unit, onLong: () -> Unit, selected: Boolean = false, checked: Boolean? = null) {
     Row(
         Modifier.fillMaxWidth().then(if (selected) Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primaryContainer) else Modifier).combinedClickableCompat(onClick, onLong).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -281,6 +315,7 @@ fun FileRow(f: RemoteFile, subtitle: String, onClick: () -> Unit, onLong: () -> 
             Text(f.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (checked != null) Checkbox(checked, null)
     }
 }
 
@@ -288,7 +323,7 @@ fun FileRow(f: RemoteFile, subtitle: String, onClick: () -> Unit, onLong: () -> 
 fun Modifier.combinedClickableCompat(onClick: () -> Unit, onLong: () -> Unit) = combinedClickable(onClick = onClick, onLongClick = onLong)
 
 @Composable
-private fun GridCell(server: Server?, location: Location, f: RemoteFile, onClick: () -> Unit, onLong: () -> Unit, selected: Boolean = false) {
+private fun GridCell(server: Server?, location: Location, f: RemoteFile, onClick: () -> Unit, onLong: () -> Unit, selected: Boolean = false, checked: Boolean? = null) {
     Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(8.dp)).then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)) else Modifier).background(MaterialTheme.colorScheme.surfaceContainerHigh).combinedClickableCompat(onClick, onLong)) {
         if (f.kind == FileKind.Image && server != null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { KindTile(f.kind, 36.dp) }
@@ -303,6 +338,14 @@ private fun GridCell(server: Server?, location: Location, f: RemoteFile, onClick
                 KindTile(f.kind, 36.dp)
                 Text(f.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
+        }
+        if (checked != null) {
+            Box(
+                Modifier.align(Alignment.BottomEnd).padding(6.dp).size(24.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(if (checked) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.3f))
+                    .border(1.5.dp, androidx.compose.ui.graphics.Color.White, androidx.compose.foundation.shape.CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { if (checked) Icon(MpIcons.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onPrimary) }
         }
     }
 }
