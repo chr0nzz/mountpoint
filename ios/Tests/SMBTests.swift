@@ -49,7 +49,7 @@ struct SMBTests {
         #expect((0...1).contains(space.fraction))
     }
 
-    @Test(.enabled(if: SMBTests.enabled), .disabled("AMSMB2 4.0.3 cannot sign in as guest")) func guestOpensPublic() async throws {
+    @Test(.enabled(if: SMBTests.enabled)) func guestOpensPublic() async throws {
         let (smb, s) = try make(user: "", password: nil)
         #expect(try await smb.list(s, Location(serverId: s.id, share: "Public")).map(\.name) == ["readme.txt"])
     }
