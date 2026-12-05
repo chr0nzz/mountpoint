@@ -1,0 +1,174 @@
+import Foundation
+import GRDB
+import Observation
+
+enum Status: Equatable, Sendable {
+    case checking
+    case online(address: String, space: Space?)
+    case offline(String)
+}
+
+struct SearchState: Sendable {
+    var query = ""
+    var running = false
+    var folders = 0
+    var results: [(Location, RemoteFile)] = []
+}
+
+@MainActor
+@Observable
+final class AppModel {
+    let db: DatabaseQueue
+    let secrets: SecretStore
+    let smb: SMBService
+    let discovery = Discovery()
+
+    private(set) var servers: [Server] = []
+    private(set) var favorites: [Favorite] = []
+    private(set) var recents: [Recent] = []
+    private(set) var status: [String: Status] = [:]
+    var search = SearchState()
+
+    @ObservationIgnored private var observers: [AnyDatabaseCancellable] = []
+    @ObservationIgnored private var searchTask: Task<Void, Never>?
+
+    static let maxFolders = 2000
+
+    init(db: DatabaseQueue, secrets: SecretStore) {
+        self.db = db
+        self.secrets = secrets
+        self.smb = SMBService(secrets: secrets)
+        observe()
+    }
+
+    static func live() -> AppModel {
+        let db = (try? AppDatabase.open(at: AppDatabase.defaultURL)) ?? (try! AppDatabase.open(at: nil))
+        return AppModel(db: db, secrets: KeychainStore())
+    }
+
+    private func observe() {
+        observers.append(ValueObservation.tracking { try Server.order(Column("createdAt")).fetchAll($0) }
+            .start(in: db, scheduling: .immediate, onError: { _ in }) { [weak self] in self?.servers = $0 })
+        observers.append(ValueObservation.tracking { try Favorite.order(Column("name").collating(.localizedCaseInsensitiveCompare)).fetchAll($0) }
+            .start(in: db, scheduling: .immediate, onError: { _ in }) { [weak self] in self?.favorites = $0 })
+        observers.append(ValueObservation.tracking { try Recent.order(Column("openedAt").desc).limit(100).fetchAll($0) }
+            .start(in: db, scheduling: .immediate, onError: { _ in }) { [weak self] in self?.recents = $0 })
+    }
+
+    func server(_ id: String) -> Server? { servers.first { $0.id == id } }
+
+    func hasPassword(_ id: String) -> Bool { secrets.get(id) != nil }
+
+    func refreshStatus() async {
+        await withTaskGroup(of: Void.self) { group in
+            for s in servers { group.addTask { await self.check(s) } }
+        }
+    }
+
+    func check(_ server: Server) async {
+        status[server.id] = .checking
+        do {
+            var space: Space?
+            if server.share.isEmpty { _ = try await smb.shares(server) } else { space = try await smb.space(server, share: server.share) }
+            let address = await smb.addressInUse(server.id) ?? server.host
+            status[server.id] = .online(address: address, space: space)
+        } catch {
+            status[server.id] = .offline(SMBError.describe(error).message)
+        }
+    }
+
+    func test(_ server: Server, password: String?) async -> Result<String, SMBError> {
+        let secret = password ?? (server.id.isEmpty ? nil : secrets.get(server.id))
+        do { return .success(try await smb.test(server, secret: secret)) } catch { return .failure(SMBError.describe(error)) }
+    }
+
+    @discardableResult
+    func save(_ server: Server, password: String?) throws -> Server {
+        var saved = server
+        if saved.id.isEmpty { saved.id = UUID().uuidString }
+        if saved.guest { secrets.remove(saved.id) } else if let password { try secrets.set(password, for: saved.id) }
+        try db.write { try saved.save($0) }
+        let id = saved.id
+        Task {
+            await smb.forget(id)
+            await check(saved)
+        }
+        return saved
+    }
+
+    func delete(_ id: String) {
+        secrets.remove(id)
+        _ = try? db.write { try Server.deleteOne($0, key: id) }
+        status[id] = nil
+        Task { await smb.forget(id) }
+    }
+
+    func shares(_ server: Server) async -> Result<[ShareEntry], SMBError> {
+        do { return .success(try await smb.shares(server)) } catch { return .failure(SMBError.describe(error)) }
+    }
+
+    func list(_ server: Server, _ location: Location) async -> Result<[RemoteFile], SMBError> {
+        do { return .success(try await smb.list(server, location)) } catch { return .failure(SMBError.describe(error)) }
+    }
+
+    func isFavorite(_ location: Location) -> Bool { favorites.contains { $0.location == location } }
+
+    func toggleFavorite(_ location: Location) {
+        _ = try? db.write { db in
+            if try Favorite.filter(Column("serverId") == location.serverId && Column("share") == location.share && Column("path") == location.path).deleteAll(db) == 0 {
+                var f = Favorite(id: nil, serverId: location.serverId, share: location.share, path: location.path, name: location.name)
+                try f.insert(db)
+            }
+        }
+    }
+
+    func touch(_ location: Location, isDirectory: Bool) {
+        _ = try? db.write { db in
+            var r = try Recent.filter(Column("serverId") == location.serverId && Column("share") == location.share && Column("path") == location.path).fetchOne(db)
+                ?? Recent(id: nil, serverId: location.serverId, share: location.share, path: location.path, name: location.name, isDirectory: isDirectory)
+            r.openedAt = .now
+            try r.save(db)
+        }
+    }
+
+    func clearRecents() {
+        _ = try? db.write { try Recent.deleteAll($0) }
+    }
+
+    func startSearch(_ server: Server, root: Location, query: String) {
+        searchTask?.cancel()
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { search = SearchState(); return }
+        search = SearchState(query: q, running: true)
+        searchTask = Task {
+            var queue = [root]
+            var scanned = 0
+            while !queue.isEmpty, !Task.isCancelled, scanned < Self.maxFolders {
+                let folder = queue.removeFirst()
+                scanned += 1
+                let items = (try? await smb.list(server, folder)) ?? []
+                guard !Task.isCancelled else { break }
+                var hits: [(Location, RemoteFile)] = []
+                for item in items {
+                    var loc = folder
+                    loc.path = item.path
+                    if item.name.localizedCaseInsensitiveContains(q) { hits.append((loc, item)) }
+                    if item.isDirectory, !item.hidden { queue.append(loc) }
+                }
+                search.results += hits
+                search.folders = scanned
+            }
+            search.running = false
+        }
+    }
+
+    func stopSearch() {
+        searchTask?.cancel()
+        search.running = false
+    }
+
+    func clearSearch() {
+        searchTask?.cancel()
+        search = SearchState()
+    }
+}
