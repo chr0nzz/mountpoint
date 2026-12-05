@@ -131,6 +131,26 @@ data class TransferRecord(
     val finishedAt: Long = System.currentTimeMillis(),
 )
 
+@Entity(tableName = "positions")
+data class PlaybackPosition(
+    @PrimaryKey val key: String,
+    val positionMs: Long,
+    val durationMs: Long,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Dao
+interface PositionDao {
+    @Query("SELECT * FROM positions WHERE `key` = :key")
+    suspend fun get(key: String): PlaybackPosition?
+
+    @Upsert
+    suspend fun save(position: PlaybackPosition)
+
+    @Query("DELETE FROM positions WHERE `key` = :key")
+    suspend fun delete(key: String)
+}
+
 @Dao
 interface OfflineDao {
     @Query("SELECT * FROM offline ORDER BY savedAt DESC")
@@ -162,9 +182,9 @@ interface TransferDao {
 }
 
 @Database(
-    entities = [Server::class, Favorite::class, Recent::class, OfflineFile::class, TransferRecord::class],
-    version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    entities = [Server::class, Favorite::class, Recent::class, OfflineFile::class, TransferRecord::class, PlaybackPosition::class],
+    version = 4,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun servers(): ServerDao
@@ -172,6 +192,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun recents(): RecentDao
     abstract fun offline(): OfflineDao
     abstract fun transfers(): TransferDao
+    abstract fun positions(): PositionDao
 
     companion object {
         fun create(context: Context) = Room.databaseBuilder(context, AppDatabase::class.java, "mountpoint.db").build()
