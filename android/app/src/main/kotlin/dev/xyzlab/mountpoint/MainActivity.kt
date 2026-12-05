@@ -16,6 +16,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -82,6 +85,9 @@ fun App(vm: AppViewModel) {
     val entry by nav.currentBackStackEntryAsState()
     val dest = entry?.destination
     val showBar = dest?.hasRoute(AddServerRoute::class) != true
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val top = tabs.indexOfFirst { t -> dest?.hierarchy?.any { it.hasRoute(t.third::class) } == true }
+    if (top >= 0 && top != tab) tab = top
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
@@ -120,11 +126,11 @@ fun App(vm: AppViewModel) {
         }
         if (showBar) {
             NavigationBar {
-                tabs.forEach { (label, icon, route) ->
-                    val selected = dest?.hierarchy?.any { it.hasRoute(route::class) } == true
+                tabs.forEachIndexed { i, (label, icon, route) ->
                     NavigationBarItem(
-                        selected = selected,
+                        selected = tab == i,
                         onClick = {
+                            tab = i
                             nav.navigate(route) {
                                 popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                                 launchSingleTop = true
