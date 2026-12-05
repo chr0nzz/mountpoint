@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
 
 android {
@@ -52,8 +54,19 @@ android {
         buildConfig = true
     }
 
+    room {
+        schemaDirectory("$projectDir/schemas")
+    }
+
+    packaging {
+        resources {
+            excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
+        }
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.all { it.environment("MOUNTPOINT_SMB_TEST", System.getenv("MOUNTPOINT_SMB_TEST") ?: "") }
     }
 }
 
@@ -71,6 +84,22 @@ dependencies {
     implementation(libs.lifecycle.viewmodel)
     implementation(libs.coroutines)
     implementation(libs.serialization)
+    implementation(libs.navigation)
+    implementation(libs.datastore)
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
+    ksp(libs.room.compiler)
+    implementation(libs.smbj)
+    implementation(libs.dcerpc)
+    constraints {
+        implementation(libs.commons.io)
+        implementation(libs.commons.lang)
+        implementation(libs.guava)
+    }
+    implementation(libs.coil)
+    implementation(libs.compose.adaptive)
+    implementation(libs.compose.adaptive.layout)
+    implementation(libs.compose.adaptive.navigation)
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)

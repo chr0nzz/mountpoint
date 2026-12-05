@@ -1,0 +1,11 @@
+-dontwarn javax.el.**
+-dontwarn org.ietf.jgss.**
+-dontwarn org.slf4j.impl.**
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
+-dontwarn org.bouncycastle.**
+-keep class com.hierynomus.** { *; }
+-keep class net.engio.mbassy.** { *; }
+-keep class com.rapid7.client.dcerpc.** { *; }
+-keep class org.bouncycastle.jcajce.provider.digest.** { *; }
+-dontwarn java.rmi.**

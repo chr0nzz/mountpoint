@@ -11,6 +11,11 @@ navigation = "2.10.2"
 datastore = "1.3.0"
 room = "2.8.5"
 smbj = "0.15.0"
+dcerpc = "0.12.13"
+adaptive = "1.3.0"
+commonsIo = "2.22.0"
+commonsLang = "3.22.0"
+guava = "33.8.0-android"
 coil = "3.6.3"
 serialization = "1.13.0"
 coroutines = "1.11.0"
@@ -26,9 +31,9 @@ compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = 
 compose-ui = { group = "androidx.compose.ui", name = "ui" }
 compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
 compose-material3 = { group = "androidx.compose.material3", name = "material3" }
-compose-adaptive = { group = "androidx.compose.material3.adaptive", name = "adaptive" }
-compose-adaptive-layout = { group = "androidx.compose.material3.adaptive", name = "adaptive-layout" }
-compose-adaptive-navigation = { group = "androidx.compose.material3.adaptive", name = "adaptive-navigation" }
+compose-adaptive = { group = "androidx.compose.material3.adaptive", name = "adaptive", version.ref = "adaptive" }
+compose-adaptive-layout = { group = "androidx.compose.material3.adaptive", name = "adaptive-layout", version.ref = "adaptive" }
+compose-adaptive-navigation = { group = "androidx.compose.material3.adaptive", name = "adaptive-navigation", version.ref = "adaptive" }
 compose-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 compose-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 navigation = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigation" }
@@ -37,6 +42,10 @@ room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "
 room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 smbj = { group = "com.hierynomus", name = "smbj", version.ref = "smbj" }
+commons-io = { group = "commons-io", name = "commons-io", version.ref = "commonsIo" }
+commons-lang = { group = "org.apache.commons", name = "commons-lang3", version.ref = "commonsLang" }
+guava = { group = "com.google.guava", name = "guava", version.ref = "guava" }
+dcerpc = { group = "com.rapid7.client", name = "dcerpc", version.ref = "dcerpc" }
 coil = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
 serialization = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serialization" }
 coroutines = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
