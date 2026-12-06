@@ -1,0 +1,220 @@
+import Foundation
+import GRDB
+
+struct PlaylistSong: Identifiable, Hashable, Sendable {
+    let id = UUID()
+    var entry: M3UEntry
+    var location: Location?
+    var file: RemoteFile?
+
+    var found: Bool { file != nil }
+    var title: String { entry.title ?? MediaNames.title(location?.name ?? (entry.path as NSString).lastPathComponent) }
+}
+
+struct PlaylistDoc: Sendable {
+    var server: Server
+    var location: Location
+    var songs: [PlaylistSong]
+    var folders: [String: [RemoteFile]] = [:]
+
+    var name: String { (location.name as NSString).deletingPathExtension }
+}
+
+extension AppModel {
+    func notify(_ text: String) {
+        notice = text
+        let shown = text
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2.5))
+            if self?.notice == shown { self?.notice = nil }
+        }
+    }
+
+    func openPlaylist(_ server: Server, _ location: Location) async throws -> PlaylistDoc {
+        let data: Data
+        do {
+            data = try await smb.data(server, location, limit: 8 * 1024 * 1024)
+        } catch {
+            if (try? await smb.exists(server, location)) == false {
+                forgetPlaylist(location)
+                throw SMBError(message: "This playlist was moved or deleted")
+            }
+            throw error
+        }
+        let entries = M3U.parse(M3U.decode(data))
+        let resolved = entries.map { ($0, M3U.resolve(playlist: location.path, entry: $0.path)) }
+        let dirs = Set(resolved.compactMap { $0.1.map { ($0 as NSString).deletingLastPathComponent } })
+        var folders: [String: [RemoteFile]] = [:]
+        await withTaskGroup(of: (String, [RemoteFile]).self) { group in
+            for dir in dirs {
+                group.addTask { [smb] in (dir.lowercased(), (try? await smb.list(server, location.with(path: dir))) ?? []) }
+            }
+            for await (key, files) in group { folders[key] = files }
+        }
+        let songs = resolved.map { entry, path -> PlaylistSong in
+            let file = path.flatMap { p in folders[(p as NSString).deletingLastPathComponent.lowercased()]?.first { !$0.isDirectory && $0.path.caseInsensitiveCompare(p) == .orderedSame } }
+            return PlaylistSong(entry: entry, location: path.map { location.with(path: file?.path ?? $0) }, file: file)
+        }
+        rememberPlaylist(location, count: songs.count)
+        return PlaylistDoc(server: server, location: location, songs: songs, folders: folders)
+    }
+
+    func tracks(_ doc: PlaylistDoc) -> [(song: Int, track: Track)] {
+        doc.songs.enumerated().compactMap { i, s -> (song: Int, track: Track)? in
+            guard let file = s.file else { return nil }
+            let dir = (file.path as NSString).deletingLastPathComponent
+            let folder = doc.location.with(path: dir)
+            let cover = MediaNames.cover(doc.folders[dir.lowercased()] ?? [])
+            var title = s.entry.title
+            if let t = title, let dash = t.range(of: " - ") { title = String(t[dash.upperBound...]) }
+            return (song: i, track: Track(server: doc.server, location: doc.location.with(path: file.path), file: file, cover: cover, folderName: folder.name, title: title))
+        }
+    }
+
+    func playPlaylist(_ doc: PlaylistDoc, from song: Int = 0, shuffled: Bool = false) {
+        let list = tracks(doc)
+        guard !list.isEmpty else { notify("None of these songs were found"); return }
+        let start = list.firstIndex { $0.song >= song } ?? 0
+        music.play(tracks: list.map(\.track), start: start, shuffled: shuffled)
+        showMusic = true
+    }
+
+    func enqueuePlaylist(_ doc: PlaylistDoc, next: Bool) {
+        let list = tracks(doc).map(\.track)
+        guard !list.isEmpty else { notify("None of these songs were found"); return }
+        music.enqueue(list, next: next)
+        notify(next ? "Playing next: \(doc.name)" : "Added to queue: \(doc.name)")
+    }
+
+    func savePlaylist(_ doc: PlaylistDoc, songs: [PlaylistSong]) async throws -> PlaylistDoc {
+        let entries = songs.map { s -> M3UEntry in
+            guard let l = s.location else { return s.entry }
+            var e = s.entry
+            e.path = M3U.relative(playlist: doc.location.path, target: l.path)
+            return e
+        }
+        try await smb.write(doc.server, doc.location, data: Data(M3U.write(entries).utf8))
+        rememberPlaylist(doc.location, count: songs.count)
+        var copy = doc
+        copy.songs = songs
+        return copy
+    }
+
+    func createPlaylist(_ server: Server, in folder: Location, name: String, tracks: [Track]) async throws -> Location {
+        let clean = Self.playlistName(name)
+        if let problem = FileNames.problem(clean) { throw SMBError(message: problem) }
+        let target = try folder.child(clean + ".m3u8")
+        if (try? await smb.exists(server, target)) == true { throw SMBError(message: "A file with that name is already there") }
+        let entries = await self.entries(for: target, tracks: tracks)
+        try await smb.write(server, target, data: Data(M3U.write(entries).utf8))
+        rememberPlaylist(target, count: entries.count)
+        notify(entries.count < tracks.count ? "Saved \(clean). \(tracks.count - entries.count) songs from other shares were left out" : "Saved \(clean)")
+        return target
+    }
+
+    func addToPlaylist(_ ref: PlaylistRef, tracks: [Track]) {
+        guard let server = server(ref.serverId) else { notify("That server was removed"); return }
+        Task {
+            do {
+                let existing = (try? await smb.data(server, ref.location, limit: 8 * 1024 * 1024)).map { M3U.parse(M3U.decode($0)) } ?? []
+                let added = await entries(for: ref.location, tracks: tracks)
+                try await smb.write(server, ref.location, data: Data(M3U.write(existing + added).utf8))
+                rememberPlaylist(ref.location, count: existing.count + added.count)
+                if added.isEmpty { notify("Those songs are on another share") }
+                else if added.count < tracks.count { notify("Added \(added.count) to \(ref.name). Songs from other shares were left out") }
+                else { notify("Added to \(ref.name)") }
+            } catch {
+                notify(SMBError.describe(error).message)
+            }
+        }
+    }
+
+    func renamePlaylist(_ doc: PlaylistDoc, to name: String) async throws -> Location {
+        let clean = Self.playlistName(name)
+        if let problem = FileNames.problem(clean) { throw SMBError(message: problem) }
+        let ext = (doc.location.name as NSString).pathExtension
+        let moved = try await smb.rename(doc.server, doc.location, to: clean + "." + (ext.isEmpty ? "m3u8" : ext))
+        forgetPlaylist(doc.location)
+        return moved
+    }
+
+    func forgetPlaylist(_ location: Location) {
+        _ = try? db.write { db in
+            try PlaylistRef.filter(Column("serverId") == location.serverId && Column("share") == location.share && Column("path") == location.path).deleteAll(db)
+        }
+    }
+
+    func accepts(_ track: Track, in location: Location) -> Bool {
+        track.local == nil && track.location.serverId == location.serverId && track.location.share.caseInsensitiveCompare(location.share) == .orderedSame
+    }
+
+    func songs(_ picks: [Pick]) async throws -> [Track] {
+        var out: [Track] = []
+        var listings: [Location: [RemoteFile]] = [:]
+        for p in picks {
+            switch p.file.kind {
+            case .folder:
+                let all = try await smb.walk(p.server, p.location).map { $0.1 }
+                let groups = Dictionary(grouping: all) { ($0.path as NSString).deletingLastPathComponent }
+                for dir in groups.keys.sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }) {
+                    let files = groups[dir] ?? []
+                    let folder = p.location.with(path: dir)
+                    let cover = MediaNames.cover(files)
+                    out += files.filter { $0.kind == .audio }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map {
+                        Track(server: p.server, location: p.location.with(path: $0.path), file: $0, cover: cover, folderName: folder.name)
+                    }
+                }
+            case .audio:
+                let folder = p.location.parent ?? p.location.with(path: "")
+                if listings[folder] == nil { listings[folder] = (try? await smb.list(p.server, folder)) ?? [] }
+                out.append(Track(server: p.server, location: p.location, file: p.file, cover: MediaNames.cover(listings[folder] ?? []), folderName: folder.name))
+            case .playlist:
+                out += tracks(try await openPlaylist(p.server, p.location)).map(\.track)
+            default:
+                continue
+            }
+        }
+        return out
+    }
+
+    func enqueue(_ picks: [Pick], next: Bool) {
+        Task {
+            do {
+                let tracks = try await songs(picks)
+                guard !tracks.isEmpty else { notify("No songs in that"); return }
+                music.enqueue(tracks, next: next)
+                let what = tracks.count == 1 ? tracks[0].label : "\(tracks.count) songs"
+                notify(next ? "Playing next: \(what)" : "Added to queue: \(what)")
+            } catch {
+                notify(SMBError.describe(error).message)
+            }
+        }
+    }
+
+    private func entries(for playlist: Location, tracks: [Track]) async -> [M3UEntry] {
+        var out: [M3UEntry] = []
+        for t in tracks where accepts(t, in: playlist) {
+            let title = await entryTitle(t)
+            out.append(M3UEntry(path: M3U.relative(playlist: playlist.path, target: t.location.path), title: title))
+        }
+        return out
+    }
+
+    private func entryTitle(_ t: Track) async -> String {
+        if music.current?.id == t.id, !music.title.isEmpty {
+            return music.artist.isEmpty ? music.title : "\(music.artist) - \(music.title)"
+        }
+        return t.label
+    }
+
+    private func rememberPlaylist(_ location: Location, count: Int) {
+        let ref = PlaylistRef(serverId: location.serverId, share: location.share, path: location.path, name: (location.name as NSString).deletingPathExtension, count: count)
+        _ = try? db.write { try ref.save($0) }
+    }
+
+    static func playlistName(_ name: String) -> String {
+        var n = name.trimmingCharacters(in: .whitespaces)
+        for ext in [".m3u8", ".m3u"] where n.lowercased().hasSuffix(ext) { n = String(n.dropLast(ext.count)) }
+        return n
+    }
+}

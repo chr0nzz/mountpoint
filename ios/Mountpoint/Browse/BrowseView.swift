@@ -61,6 +61,26 @@ struct BrowseView: View {
                         .listRowBackground(Color.clear)
                     }
                 }
+                let lists = model.playlists.filter { p in model.servers.contains { $0.id == p.serverId } }.prefix(8)
+                if !lists.isEmpty {
+                    Section("Playlists") {
+                        ForEach(Array(lists)) { p in
+                            Button { path.append(.playlist(p.location)) } label: {
+                                Label {
+                                    VStack(alignment: .leading) {
+                                        Text(p.name).foregroundStyle(.primary)
+                                        Text("\(p.count) \(p.count == 1 ? "song" : "songs") · " + ([model.server(p.serverId)?.name ?? ""] + p.location.crumbs.dropLast()).joined(separator: " › "))
+                                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                } icon: {
+                                    Image(systemName: "music.note.list")
+                                }
+                            }
+                            .swipeActions { Button("Remove", systemImage: "xmark", role: .destructive) { model.forgetPlaylist(p.location) } }
+                            .contextMenu { Button("Remove from This List", systemImage: "xmark") { model.forgetPlaylist(p.location) } }
+                        }
+                    }
+                }
                 Section("On This iPhone") {
                     NavigationLink {
                         OfflineFilesView()
@@ -90,6 +110,7 @@ struct BrowseView: View {
                 switch route {
                 case let .shares(id): SharesView(serverId: id, path: $path)
                 case let .folder(loc): FolderView(location: loc, path: $path)
+                case let .playlist(loc): PlaylistView(location: loc)
                 }
             }
             .sheet(isPresented: $adding) { AddServerView(existing: nil) }

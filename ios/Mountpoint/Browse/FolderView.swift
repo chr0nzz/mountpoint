@@ -26,6 +26,7 @@ struct FolderView: View {
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var importing = false
     @State private var preparing = false
+    @State private var addTo: [Track]?
 
     enum Naming: Equatable {
         case newFolder
@@ -95,6 +96,13 @@ struct FolderView: View {
                                 .labelStyle(.iconOnly)
                                 .font(.title3)
                                 .frame(width: 52, height: 48)
+                            if playable(chosen) {
+                                Menu("Music", systemImage: "music.note.list") { musicActions(chosen) }
+                                    .labelStyle(.iconOnly)
+                                    .font(.title3)
+                                    .frame(width: 52, height: 48)
+                                    .accessibilityIdentifier("action-music")
+                            }
                             Button("Delete", systemImage: "trash", role: .destructive) { deleting = chosen }
                                 .labelStyle(.iconOnly)
                                 .font(.title3)
@@ -121,6 +129,9 @@ struct FolderView: View {
                 CopyDestinationView(picks: request.picks)
             }
             .onChange(of: model.transfers.jobs.count) { if selecting && !picked.isEmpty { finishSelecting() } }
+            .sheet(item: Binding(get: { addTo.map { TrackBatch(tracks: $0) } }, set: { if $0 == nil { addTo = nil } })) { batch in
+                AddToPlaylistView(tracks: batch.tracks)
+            }
     }
 
     @ViewBuilder
@@ -255,6 +266,10 @@ struct FolderView: View {
     @ViewBuilder
     private func actions(_ f: RemoteFile) -> some View {
         let one = picks([f.path])
+        if playable(one) {
+            musicActions(one)
+            Divider()
+        }
         TransferActions(picks: one) { copying = one }
         Divider()
         if let pick = one.first {
@@ -266,6 +281,27 @@ struct FolderView: View {
         }
         Button("Info", systemImage: "info.circle") { info = f }
         Button("Delete", systemImage: "trash", role: .destructive) { deleting = one }
+    }
+
+    private func playable(_ list: [Pick]) -> Bool {
+        list.contains { [.folder, .audio, .playlist].contains($0.file.kind) }
+    }
+
+    @ViewBuilder
+    private func musicActions(_ list: [Pick]) -> some View {
+        Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { model.enqueue(list, next: true); finishSelecting() }
+        Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { model.enqueue(list, next: false); finishSelecting() }
+        Button("Add to Playlist…", systemImage: "music.note.list") {
+            finishSelecting()
+            Task {
+                do {
+                    let tracks = try await model.songs(list)
+                    if tracks.isEmpty { model.notify("No songs in that") } else { addTo = tracks }
+                } catch {
+                    problem = SMBError.describe(error).message
+                }
+            }
+        }
     }
 
     private var deleteTitle: String {
@@ -341,6 +377,9 @@ struct FolderView: View {
         }
         if f.isDirectory {
             path.append(.folder(loc))
+        } else if f.kind == .playlist {
+            model.touch(loc, isDirectory: false)
+            path.append(.playlist(loc))
         } else if let server = model.server(loc.serverId) {
             let siblings = loc.parent == location ? ((try? result?.get()) ?? []) : [f]
             model.open(server, loc, f, siblings: siblings)
@@ -411,6 +450,11 @@ struct FileInfoView: View {
             .navigationBarTitleDisplayMode(.inline)
         }
     }
+}
+
+struct TrackBatch: Identifiable {
+    let id = UUID()
+    var tracks: [Track]
 }
 
 struct CopyRequest: Identifiable {

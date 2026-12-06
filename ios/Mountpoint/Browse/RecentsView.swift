@@ -32,6 +32,7 @@ struct RecentsView: View {
                 switch route {
                 case let .shares(id): SharesView(serverId: id, path: $path)
                 case let .folder(loc): FolderView(location: loc, path: $path)
+                case let .playlist(loc): PlaylistView(location: loc)
                 }
             }
         }
@@ -87,6 +88,7 @@ struct SearchView: View {
                 switch route {
                 case let .shares(id): SharesView(serverId: id, path: $path)
                 case let .folder(loc): FolderView(location: loc, path: $path)
+                case let .playlist(loc): PlaylistView(location: loc)
                 }
             }
         }

@@ -4,6 +4,7 @@ import Foundation
 enum WidgetCommand: Sendable {
     case toggle, next, previous, shuffle, cycleRepeat
     case output(String)
+    case jump(String)
 }
 
 @MainActor
@@ -61,6 +62,22 @@ struct RepeatIntent: AudioPlaybackIntent {
 
     func perform() async throws -> some IntentResult {
         await WidgetBridge.run(.cycleRepeat)
+        return .result()
+    }
+}
+
+struct PlayQueueItemIntent: AudioPlaybackIntent {
+    static let title: LocalizedStringResource = "Play Song"
+    static let isDiscoverable = false
+
+    @Parameter(title: "Song")
+    var item: String
+
+    init() { item = "" }
+    init(_ item: String) { self.item = item }
+
+    func perform() async throws -> some IntentResult {
+        await WidgetBridge.run(.jump(item))
         return .result()
     }
 }

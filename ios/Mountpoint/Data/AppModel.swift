@@ -33,10 +33,13 @@ final class AppModel {
     var incoming: [URL] = []
     var quickLook: URL?
     var preparing: String?
+    var notice: String?
+    var showQueue = false
 
     private(set) var servers: [Server] = []
     private(set) var favorites: [Favorite] = []
     private(set) var recents: [Recent] = []
+    private(set) var playlists: [PlaylistRef] = []
     private(set) var status: [String: Status] = [:]
     var search = SearchState()
 
@@ -81,6 +84,8 @@ final class AppModel {
             .start(in: db, scheduling: .immediate, onError: { _ in }) { [weak self] in self?.servers = $0 })
         observers.append(ValueObservation.tracking { try Favorite.order(Column("name").collating(.localizedCaseInsensitiveCompare)).fetchAll($0) }
             .start(in: db, scheduling: .immediate, onError: { _ in }) { [weak self] in self?.favorites = $0 })
+        observers.append(ValueObservation.tracking { try PlaylistRef.order(Column("openedAt").desc).fetchAll($0) }
+            .start(in: db, scheduling: .immediate, onError: { _ in }) { [weak self] in self?.playlists = $0 })
         observers.append(ValueObservation.tracking { try Recent.order(Column("openedAt").desc).limit(100).fetchAll($0) }
             .start(in: db, scheduling: .immediate, onError: { _ in }) { [weak self] in self?.recents = $0 })
     }
@@ -192,6 +197,7 @@ final class AppModel {
         case .previous: music.previous()
         case .shuffle: music.toggleShuffle()
         case .cycleRepeat: music.cycleRepeat()
+        case let .jump(id): music.jump(id: id)
         case let .output(id):
             if !playOn.outputs.contains(where: { $0.id == id }) {
                 playOn.watch()

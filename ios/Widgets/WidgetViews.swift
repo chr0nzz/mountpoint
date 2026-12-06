@@ -219,15 +219,15 @@ struct LargeView: View {
         let s = entry.snap
         let look = Look(snap: s)
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 14) {
-                Cover(entry: entry, size: 92, radius: 16)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(s.title).font(.title3.weight(.semibold)).lineLimit(2)
-                    Text(s.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                    if !s.album.isEmpty { Text(s.album).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
+            HStack(spacing: 12) {
+                Cover(entry: entry, size: 64, radius: 14)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(s.title).font(.headline).lineLimit(1)
+                    Text(s.artist.isEmpty ? s.album : s.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Where(snap: s)
                 }
             }
-            Progress(snap: s, tint: look.accent).padding(.top, 16)
+            Progress(snap: s, tint: look.accent).padding(.top, 12)
             HStack {
                 if s.playing, s.duration > 0 {
                     Text(s.startedAt, style: .timer)
@@ -239,34 +239,40 @@ struct LargeView: View {
             }
             .font(.caption2.monospacedDigit())
             .foregroundStyle(.secondary)
-            .padding(.top, 4)
-            HStack(spacing: 28) {
-                IconButton(intent: PreviousTrackIntent(), symbol: "backward.fill", label: "Previous", size: 20)
-                PlayButton(snap: s, size: 52, fill: look.accent)
-                IconButton(intent: NextTrackIntent(), symbol: "forward.fill", label: "Next", size: 20)
+            .padding(.top, 3)
+            HStack(spacing: 18) {
+                IconButton(intent: PreviousTrackIntent(), symbol: "backward.fill", label: "Previous", size: 18)
+                PlayButton(snap: s, size: 44, fill: look.accent)
+                IconButton(intent: NextTrackIntent(), symbol: "forward.fill", label: "Next", size: 18)
+                Spacer(minLength: 0)
+                Link(destination: URL(string: "mountpoint://playon")!) {
+                    Image(systemName: s.outputKind == "phone" ? "airplay.audio" : look.outputSymbol).font(.system(size: 17, weight: .semibold)).frame(width: 36, height: 36)
+                }
+                .accessibilityLabel("Play On")
             }
             .foregroundStyle(.primary)
-            .frame(maxWidth: .infinity)
-            .padding(.top, 4)
+            .padding(.top, 2)
             if !s.upNext.isEmpty {
-                Text("Up Next").font(.caption.weight(.semibold)).foregroundStyle(.tint).widgetAccentable().padding(.top, 10)
-                ForEach(Array(s.upNext.prefix(3).enumerated()), id: \.offset) { _, title in
-                    Text(title).font(.subheadline).lineLimit(1).padding(.top, 4)
+                Link(destination: URL(string: "mountpoint://queue")!) {
+                    HStack {
+                        Text("Up Next").font(.caption.weight(.semibold))
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                    }
+                    .foregroundStyle(.tint)
+                    .widgetAccentable()
+                }
+                .padding(.top, 6)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(s.upNext.prefix(6)) { item in
+                        Button(intent: PlayQueueItemIntent(item.id)) {
+                            Text(item.title).font(.subheadline).lineLimit(1).frame(maxWidth: .infinity, minHeight: 26, alignment: .leading).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
-            Spacer(minLength: 8)
-            Link(destination: URL(string: "mountpoint://playon")!) {
-                HStack(spacing: 10) {
-                    Image(systemName: s.outputKind == "phone" ? "iphone" : look.outputSymbol).font(.system(size: 15, weight: .semibold))
-                    Text(look.outputName).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Spacer(minLength: 0)
-                    Text("Play On").font(.subheadline).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 40)
-                .background(.fill.tertiary, in: .capsule)
-            }
-            .foregroundStyle(.primary)
+            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }

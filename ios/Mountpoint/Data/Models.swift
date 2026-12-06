@@ -70,6 +70,20 @@ enum ServerIcon: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+struct PlaylistRef: Codable, Hashable, Identifiable, Sendable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "playlists"
+
+    var serverId: String
+    var share: String
+    var path: String
+    var name: String
+    var count: Int
+    var openedAt = Date.now
+
+    var id: String { serverId + "/" + share + "/" + path }
+    var location: Location { Location(serverId: serverId, share: share, path: path) }
+}
+
 struct Favorite: Codable, Hashable, Identifiable, Sendable, FetchableRecord, MutablePersistableRecord {
     static let databaseTableName = "favorites"
 
@@ -207,7 +221,7 @@ enum KindFilter: String, CaseIterable, Identifiable, Sendable {
         case .all: nil
         case .images: [.image]
         case .video: [.video]
-        case .audio: [.audio]
+        case .audio: [.audio, .playlist]
         case .docs: [.document, .archive, .other]
         }
     }

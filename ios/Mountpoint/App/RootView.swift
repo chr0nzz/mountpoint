@@ -42,6 +42,11 @@ struct RootView: View {
             guard url.scheme == "mountpoint" else { return }
             switch url.host() {
             case "music": if model.music.active { model.showMusic = true }
+            case "queue":
+                if model.music.active {
+                    model.showQueue = true
+                    model.showMusic = true
+                }
             case "playon":
                 if model.music.active { model.showMusic = true }
                 model.showPlayOn = true
@@ -58,7 +63,21 @@ struct RootView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        .overlay(alignment: .top) {
+            if let notice = model.notice {
+                Text(notice)
+                    .font(.footnote.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .glassEffect(.regular, in: .capsule)
+                    .padding(.top, 4)
+                    .padding(.horizontal, 24)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .accessibilityIdentifier("notice")
+            }
+        }
         .animation(.default, value: model.preparing)
+        .animation(.default, value: model.notice)
     }
 }
 

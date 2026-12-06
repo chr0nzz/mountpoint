@@ -76,6 +76,17 @@ enum AppDatabase {
                 t.add(column: "root", .text)
             }
         }
+        m.registerMigration("v6") { db in
+            try db.create(table: "playlists") { t in
+                t.column("serverId", .text).notNull().indexed().references("servers", onDelete: .cascade)
+                t.column("share", .text).notNull()
+                t.column("path", .text).notNull()
+                t.column("name", .text).notNull()
+                t.column("count", .integer).notNull()
+                t.column("openedAt", .datetime).notNull()
+                t.primaryKey(["serverId", "share", "path"])
+            }
+        }
         return m
     }
 

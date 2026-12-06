@@ -18,6 +18,11 @@ struct WidgetOutputInfo: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+struct WidgetQueueItem: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var title: String
+}
+
 struct NowPlayingSnapshot: Codable, Hashable, Sendable {
     var hasMedia = false
     var title = ""
@@ -31,7 +36,7 @@ struct NowPlayingSnapshot: Codable, Hashable, Sendable {
     var output = "iPhone"
     var outputKind = "phone"
     var outputs: [WidgetOutputInfo] = []
-    var upNext: [String] = []
+    var upNext: [WidgetQueueItem] = []
     var accent = Accent.default.rawValue
     var artVersion = 0
 
@@ -50,7 +55,7 @@ struct NowPlayingSnapshot: Codable, Hashable, Sendable {
             WidgetOutputInfo(id: "phone", name: "This iPhone", detail: "", kind: "phone", active: false),
             WidgetOutputInfo(id: "upnp:k", name: "Kitchen", detail: "Sonos", kind: "speaker", active: true),
         ],
-        upNext: ["Porch Light", "Slow Signal", "Last Train"]
+        upNext: ["Porch Light", "Slow Signal", "Last Train", "Northern Line", "Quiet Rooms", "Harbour Lights", "Late Bloom"].enumerated().map { WidgetQueueItem(id: "sample\($0.offset)", title: $0.element) }
     )
 }
 

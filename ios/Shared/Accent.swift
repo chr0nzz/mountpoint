@@ -73,7 +73,7 @@ enum ThemeMode: String, CaseIterable, Identifiable, Sendable {
 }
 
 enum FileKind: String, Sendable, CaseIterable {
-    case folder, image, video, audio, document, archive, other
+    case folder, image, video, audio, playlist, document, archive, other
 
     var symbol: String {
         switch self {
@@ -81,6 +81,7 @@ enum FileKind: String, Sendable, CaseIterable {
         case .image: "photo"
         case .video: "film"
         case .audio: "music.note"
+        case .playlist: "music.note.list"
         case .document: "doc.text"
         case .archive: "doc.zipper"
         case .other: "doc"
@@ -91,7 +92,7 @@ enum FileKind: String, Sendable, CaseIterable {
         switch self {
         case .image: (0xF472B6, 0xDB2777)
         case .video: (0xA78BFA, 0x7C3AED)
-        case .audio: (0xFBBF24, 0xD97706)
+        case .audio, .playlist: (0xFBBF24, 0xD97706)
         case .document: (0x60A5FA, 0x2563EB)
         case .archive: (0x94A3B8, 0x64748B)
         case .folder, .other: nil
@@ -191,6 +192,7 @@ extension FileKind {
         if imageExtensions.contains(ext) { return .image }
         if videoExtensions.contains(ext) { return .video }
         if audioExtensions.contains(ext) { return .audio }
+        if ext == "m3u" || ext == "m3u8" { return .playlist }
         if documentExtensions.contains(ext) { return .document }
         if archiveExtensions.contains(ext) { return .archive }
         return .other

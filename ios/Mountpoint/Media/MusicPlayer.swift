@@ -8,7 +8,12 @@ struct Track: Identifiable, Hashable, Sendable {
     var location: Location
     var file: RemoteFile
     var local: URL? = nil
+    var cover: RemoteFile? = nil
+    var folderName = ""
+    var title: String? = nil
     var id: String { location.serverId + "/" + location.share + "/" + location.path }
+    var folderKey: String { location.serverId + "/" + location.share + "/" + (location.parent?.path ?? "") + "|" + (cover?.path ?? "") }
+    var label: String { title ?? MediaNames.title(file.name) }
 }
 
 enum RepeatMode: Sendable { case off, all, one }
@@ -41,8 +46,7 @@ final class MusicPlayer {
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     @ObservationIgnored private var statusObserver: NSKeyValueObservation?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
-    @ObservationIgnored private var cover: RemoteFile?
-    @ObservationIgnored private var folderName = ""
+    @ObservationIgnored private var loadedFolder: String?
     @ObservationIgnored private var localFiles: [String: URL] = [:]
     @ObservationIgnored private var siblings: [RemoteFile] = []
     @ObservationIgnored private var remote: RemoteTarget?
@@ -50,12 +54,11 @@ final class MusicPlayer {
     var isRemote: Bool { remote != nil }
     @ObservationIgnored var onChange: (() -> Void)?
 
-    var upNext: [String] {
-        guard !order.isEmpty else { return [] }
-        return (1...3).compactMap { d in
-            let i = position + d
-            return order.indices.contains(i) ? MediaNames.title(queue[order[i]].file.name) : nil
-        }
+    var playOrder: [Track] { order.compactMap { queue.indices.contains($0) ? queue[$0] : nil } }
+
+    var upNext: [(id: String, title: String)] {
+        guard order.indices.contains(position) else { return [] }
+        return order[(position + 1)...].prefix(50).map { (queue[$0].id, queue[$0].label) }
     }
     @ObservationIgnored private var artworkSource: UIImage?
     @ObservationIgnored private var nowArtwork: MPMediaItemArtwork?
@@ -87,14 +90,71 @@ final class MusicPlayer {
         localFiles = local
         siblings = files
         let songs = files.filter { $0.kind == .audio }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        queue = songs.map { Track(server: server, location: folder.with(path: $0.path), file: $0, local: local[$0.path]) }
-        cover = MediaNames.cover(files)
-        folderName = folder.name
+        let cover = MediaNames.cover(files)
+        queue = songs.map { Track(server: server, location: folder.with(path: $0.path), file: $0, local: local[$0.path], cover: cover, folderName: folder.name) }
         order = Array(queue.indices)
         if shuffle { reshuffle(keeping: songs.firstIndex(of: start) ?? 0) } else { position = songs.firstIndex(of: start) ?? 0 }
-        artwork = nil
-        loadArtwork()
+        loadedFolder = nil
         load(autoplay: true)
+    }
+
+    func play(tracks: [Track], start: Int, shuffled: Bool = false) {
+        guard !tracks.isEmpty else { return }
+        localFiles = [:]
+        siblings = []
+        queue = tracks
+        order = Array(queue.indices)
+        let first = min(max(start, 0), tracks.count - 1)
+        shuffle = shuffled
+        if shuffled { reshuffle(keeping: Int.random(in: tracks.indices)) } else { position = first }
+        loadedFolder = nil
+        load(autoplay: true)
+    }
+
+    func enqueue(_ tracks: [Track], next: Bool) {
+        guard !tracks.isEmpty else { return }
+        guard current != nil else { play(tracks: tracks, start: 0); return }
+        let added = Array(queue.count..<(queue.count + tracks.count))
+        queue += tracks
+        order.insert(contentsOf: added, at: next ? position + 1 : order.count)
+        onChange?()
+    }
+
+    private func flatten() {
+        queue = playOrder
+        order = Array(queue.indices)
+    }
+
+    func move(from: Int, to: Int) {
+        guard order.indices.contains(from), order.indices.contains(to), from != to else { return }
+        flatten()
+        let item = queue.remove(at: from)
+        queue.insert(item, at: to)
+        order = Array(queue.indices)
+        if from == position { position = to } else if from < position && to >= position { position -= 1 } else if from > position && to <= position { position += 1 }
+        onChange?()
+    }
+
+    func remove(at index: Int) {
+        guard order.indices.contains(index), index != position else { return }
+        flatten()
+        queue.remove(at: index)
+        order = Array(queue.indices)
+        if index < position { position -= 1 }
+        onChange?()
+    }
+
+    func clearUpNext() {
+        guard order.indices.contains(position) else { return }
+        flatten()
+        queue.removeSubrange((position + 1)...)
+        order = Array(queue.indices)
+        onChange?()
+    }
+
+    func jump(id: String) {
+        guard let i = playOrder.firstIndex(where: { $0.id == id }) else { return }
+        jump(i)
     }
 
     private func reshuffle(keeping index: Int) {
@@ -121,12 +181,10 @@ final class MusicPlayer {
     func playVideo(_ request: OpenRequest, at start: TimeInterval) {
         localFiles = request.local
         siblings = request.siblings
-        queue = [Track(server: request.server, location: request.location, file: request.file, local: request.local[request.file.path])]
+        queue = [Track(server: request.server, location: request.location, file: request.file, local: request.local[request.file.path], folderName: request.location.parent?.name ?? "")]
         order = [0]
         position = 0
-        cover = nil
-        folderName = request.location.parent?.name ?? ""
-        artwork = nil
+        loadedFolder = nil
         load(autoplay: true, start: start)
     }
 
@@ -182,7 +240,7 @@ final class MusicPlayer {
     private func remoteMedia(_ t: Track) async -> RemoteMedia? {
         guard t.local == nil, let url = try? await server.lanURL(for: t.server, t.location) else { return nil }
         var art: URL?
-        if let cover {
+        if let cover = t.cover {
             art = try? await server.lanURL(for: t.server, t.location.with(path: cover.path))
         } else if current?.id == t.id, let data = artwork?.jpegData(compressionQuality: 0.85) {
             art = try? await server.lanURL(image: data)
@@ -259,9 +317,14 @@ final class MusicPlayer {
         guard let track = current else { return }
         loadTask?.cancel()
         error = nil
-        title = MediaNames.title(track.file.name)
+        title = track.label
         artist = ""
-        album = folderName
+        album = track.folderName
+        if track.folderKey != loadedFolder {
+            loadedFolder = track.folderKey
+            artwork = nil
+            loadArtwork()
+        }
         lyrics = []
         elapsed = 0
         duration = 0
@@ -313,7 +376,7 @@ final class MusicPlayer {
             case .commonKeyTitle: if let v = try? await item.load(.stringValue), !v.isEmpty { title = v }
             case .commonKeyArtist: if let v = try? await item.load(.stringValue) { artist = v }
             case .commonKeyAlbumName: if let v = try? await item.load(.stringValue), !v.isEmpty { album = v }
-            case .commonKeyArtwork where cover == nil:
+            case .commonKeyArtwork where track.cover == nil:
                 if let data = try? await item.load(.dataValue), let img = UIImage(data: data) { artwork = img }
             default: break
             }
@@ -329,7 +392,7 @@ final class MusicPlayer {
             if let v = tags.title { title = v }
             if let v = tags.artist { artist = v }
             if let v = tags.album { album = v }
-            if cover == nil, let picture = tags.picture, let img = Thumbnails.downsample(picture, pixels: 1200) { artwork = img }
+            if track.cover == nil, let picture = tags.picture, let img = Thumbnails.downsample(picture, pixels: 1200) { artwork = img }
         }
         updateNowPlaying()
     }
@@ -341,7 +404,7 @@ final class MusicPlayer {
     }
 
     private func loadArtwork() {
-        guard let cover, let track = current else { return }
+        guard let track = current, let cover = track.cover else { return }
         Task { [weak self] in
             guard let self, let data = try? await self.data(track.server, track.location.with(path: cover.path), limit: 30 * 1024 * 1024) else { return }
             self.artwork = Thumbnails.downsample(data, pixels: 1200)

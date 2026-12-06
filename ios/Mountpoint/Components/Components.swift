@@ -5,6 +5,7 @@ import UIKit
 enum Route: Hashable {
     case shares(String)
     case folder(Location)
+    case playlist(Location)
 }
 
 enum Prefs {

@@ -498,6 +498,7 @@ struct MusicView: View {
     @State private var panel = 0
     @State private var playOnOpen = false
     @State private var scrub: Double?
+    @State private var savingQueue: [Track]?
 
     var body: some View {
         let m = model.music
@@ -507,21 +508,7 @@ struct MusicView: View {
                 switch panel {
                 case 1: LyricsPanel(lines: m.lyrics, time: m.elapsed) { m.seek($0) }
                 case 2:
-                    List {
-                        ForEach(Array(m.order.enumerated()), id: \.offset) { i, idx in
-                            Button { m.jump(i) } label: {
-                                HStack {
-                                    Text("\(i + 1)").foregroundStyle(.secondary).frame(width: 28, alignment: .leading)
-                                    Text(MediaNames.title(m.queue[idx].file.name)).fontWeight(i == m.position ? .semibold : .regular)
-                                    Spacer()
-                                    if i == m.position { Image(systemName: "speaker.wave.2.fill").foregroundStyle(.tint) }
-                                }
-                                .foregroundStyle(.white)
-                            }
-                            .listRowBackground(Color.clear)
-                        }
-                    }
-                    .scrollContentBackground(.hidden)
+                    QueueList { savingQueue = m.playOrder }
                 default:
                     Artwork(image: m.artwork).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 14)).shadow(radius: 30, y: 20).padding(.horizontal, 28).padding(.top, 24)
                 }
@@ -590,7 +577,14 @@ struct MusicView: View {
         }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $playOnOpen) { PlayOnSheet(subtitle: [m.title, m.artist].filter { !$0.isEmpty }.joined(separator: " · ")) }
-        .onAppear { if model.showPlayOn { model.showPlayOn = false; playOnOpen = true } }
+        .sheet(item: Binding(get: { savingQueue.map { TrackBatch(tracks: $0) } }, set: { if $0 == nil { savingQueue = nil } })) { batch in
+            NewPlaylistView(tracks: batch.tracks).preferredColorScheme(nil)
+        }
+        .onAppear {
+            if model.showPlayOn { model.showPlayOn = false; playOnOpen = true }
+            if model.showQueue { model.showQueue = false; panel = 2 }
+        }
+        .onChange(of: model.showQueue) { if model.showQueue { model.showQueue = false; panel = 2 } }
         .onChange(of: model.showPlayOn) { if model.showPlayOn { model.showPlayOn = false; playOnOpen = true } }
     }
 }

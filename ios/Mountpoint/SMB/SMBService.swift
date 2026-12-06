@@ -244,6 +244,12 @@ actor SMBService {
         }
     }
 
+    func write(_ server: Server, _ location: Location, data: Data) async throws {
+        try await retrying(server, share: location.share) { m in
+            try await m.write(data: data, toPath: location.path, progress: { _ in true })
+        }
+    }
+
     func exists(_ server: Server, _ location: Location) async throws -> Bool {
         try await retrying(server, share: location.share, lane: "transfer") { m in
             do {
