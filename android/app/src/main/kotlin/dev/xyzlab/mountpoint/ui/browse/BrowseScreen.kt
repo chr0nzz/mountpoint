@@ -53,6 +53,7 @@ import dev.xyzlab.mountpoint.ui.AppViewModel
 import dev.xyzlab.mountpoint.ui.Status
 import dev.xyzlab.mountpoint.ui.components.SectionLabel
 import dev.xyzlab.mountpoint.ui.components.StatusDot
+import dev.xyzlab.mountpoint.ui.components.FolderTile
 import dev.xyzlab.mountpoint.ui.components.Tile
 import dev.xyzlab.mountpoint.ui.components.UsageBar
 import dev.xyzlab.mountpoint.ui.components.groupShape
@@ -165,7 +166,7 @@ fun BrowseScreen(
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Tile(MpIcons.Folder, MaterialTheme.colorScheme.primary)
+                                        FolderTile(f.location.name)
                                         Spacer(Modifier.weight(1f))
                                         StatusDot(when (st) { is Status.Online -> true; is Status.Offline -> false; else -> null })
                                     }

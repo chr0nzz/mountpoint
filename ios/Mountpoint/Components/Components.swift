@@ -21,12 +21,14 @@ enum Prefs {
 struct KindTile: View {
     var kind: FileKind
     var size: CGFloat = 34
+    var name: String? = nil
     @AppStorage(Prefs.accent, store: AppGroup.defaults) private var accent = Accent.default.rawValue
     @AppStorage(Prefs.fileColors, store: AppGroup.defaults) private var fileColors = true
 
     var body: some View {
-        let tint = kind.tint(accent: Accent(stored: accent), colored: fileColors)
-        Image(systemName: kind.symbol)
+        let type = kind == .folder ? FolderType.of(name) : nil
+        let tint = (type?.kind ?? kind).tint(accent: Accent(stored: accent), colored: fileColors)
+        Image(systemName: type?.symbol ?? kind.symbol)
             .font(.system(size: size * 0.48, weight: .medium))
             .foregroundStyle(tint)
             .frame(width: size, height: size)
@@ -108,7 +110,7 @@ struct Thumbnail: View {
                 if let image {
                     Image(uiImage: image).resizable().scaledToFill()
                 } else {
-                    KindTile(kind: file.kind, size: 34)
+                    KindTile(kind: file.kind, size: 34, name: file.name)
                 }
             }
             .clipped()

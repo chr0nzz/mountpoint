@@ -197,7 +197,7 @@ fun OfflineScreen(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         if (selecting) Checkbox(checked = on, onCheckedChange = { selected = if (on) selected - node.key else selected + node.key })
-                        KindTile(if (node is OfflineNode.Folder) FileKind.Folder else FileKind.of(node.name, false))
+                        KindTile(if (node is OfflineNode.Folder) FileKind.Folder else FileKind.of(node.name, false), name = node.name)
                         Column(Modifier.weight(1f)) {
                             Text(node.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val where = if (folder == null) {

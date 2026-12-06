@@ -27,7 +27,7 @@ struct SharesView: View {
                 List(shares) { s in
                     Button { path.append(.folder(Location(serverId: serverId, share: s.name))) } label: {
                         HStack(spacing: 12) {
-                            KindTile(kind: .folder)
+                            KindTile(kind: .folder, name: s.name)
                             VStack(alignment: .leading) {
                                 Text(s.name).foregroundStyle(.primary)
                                 if !s.remark.isEmpty { Text(s.remark).font(.caption).foregroundStyle(.secondary) }

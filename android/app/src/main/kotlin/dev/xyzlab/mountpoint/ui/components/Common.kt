@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.xyzlab.mountpoint.data.FileKind
+import dev.xyzlab.mountpoint.data.FolderType
 import dev.xyzlab.mountpoint.ui.icons.MpIcons
 import dev.xyzlab.mountpoint.ui.theme.LocalFileColors
 
@@ -65,8 +66,30 @@ fun Tile(icon: ImageVector, tint: Color, size: Dp = 40.dp, iconSize: Dp = 20.dp,
     }
 }
 
+fun FolderType.icon(): ImageVector = when (this) {
+    FolderType.Music -> MpIcons.Music
+    FolderType.Movies -> MpIcons.Film
+    FolderType.Tv -> MpIcons.Tv
+    FolderType.Photos -> MpIcons.Image
+    FolderType.Downloads -> MpIcons.Download
+    FolderType.Documents -> MpIcons.File
+    FolderType.Books -> MpIcons.Book
+    FolderType.Backups -> MpIcons.Archive
+    FolderType.Games -> MpIcons.Gamepad
+}
+
 @Composable
-fun KindTile(kind: FileKind, size: Dp = 40.dp) = Tile(kind.icon(), kindColor(kind), size, size / 2)
+fun KindTile(kind: FileKind, size: Dp = 40.dp, name: String? = null) {
+    val type = if (kind == FileKind.Folder) FolderType.of(name) else null
+    if (type != null) {
+        Tile(type.icon(), type.kind?.let { kindColor(it) } ?: MaterialTheme.colorScheme.primary, size, size / 2)
+    } else {
+        Tile(kind.icon(), kindColor(kind), size, size / 2)
+    }
+}
+
+@Composable
+fun FolderTile(name: String?, size: Dp = 40.dp) = KindTile(FileKind.Folder, size, name)
 
 @Composable
 fun StatusDot(online: Boolean?) {

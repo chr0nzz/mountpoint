@@ -68,7 +68,7 @@ fun DetailPane(vm: AppViewModel, modifier: Modifier = Modifier, onCopy: () -> Un
         val f = s.file
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                KindTile(f.kind, 36.dp)
+                KindTile(f.kind, 36.dp, f.name)
                 Text(f.name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 IconButton(onClick = { vm.select(null) }) { Icon(MpIcons.Close, "Close") }
             }
@@ -76,7 +76,7 @@ fun DetailPane(vm: AppViewModel, modifier: Modifier = Modifier, onCopy: () -> Un
                 Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) {
-                KindTile(f.kind, 96.dp)
+                KindTile(f.kind, 96.dp, f.name)
                 if (f.kind == FileKind.Image) {
                     AsyncImage(
                         model = RemoteImage(s.server, s.location, f.modified),

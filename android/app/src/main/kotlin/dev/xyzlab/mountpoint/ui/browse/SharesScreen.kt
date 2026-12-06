@@ -35,7 +35,7 @@ import dev.xyzlab.mountpoint.smb.ShareEntry
 import dev.xyzlab.mountpoint.ui.AppViewModel
 import dev.xyzlab.mountpoint.ui.Load
 import dev.xyzlab.mountpoint.ui.components.Empty
-import dev.xyzlab.mountpoint.ui.components.Tile
+import dev.xyzlab.mountpoint.ui.components.FolderTile
 import dev.xyzlab.mountpoint.ui.icons.MpIcons
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -77,7 +77,7 @@ fun SharesScreen(vm: AppViewModel, serverId: String, onBack: () -> Unit, onShare
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
-                                Tile(MpIcons.Folder, MaterialTheme.colorScheme.primary)
+                                FolderTile(s.name)
                                 Column(Modifier.weight(1f)) {
                                     Text(s.name, style = MaterialTheme.typography.bodyLarge)
                                     if (s.remark.isNotBlank()) Text(s.remark, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

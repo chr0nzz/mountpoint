@@ -98,5 +98,7 @@ object MpIcons {
     val Board = icon("board", rect(4f, 4f, 16f, 16f, 2f) + rect(9f, 9f, 6f, 6f, 1f) + "M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2")
     val Cloud = icon("cloud", "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z")
     val Home = icon("home", "M3 10l9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10")
+    val Book = icon("book", "M4 19.5V5a2 2 0 0 1 2-2h14v16H6.5a2.5 2.5 0 0 0 0 5H20v-5")
+    val Gamepad = icon("gamepad", rect(2f, 7f, 20f, 11f, 5f) + "M7 11v3M5.5 12.5h3M15 12h.01M18 11h.01")
     val Logo = icon("logo", "M3 20h18M6 20V9l6-5 6 5v11M10 20v-5h4v5", width = 2.2f)
 }

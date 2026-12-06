@@ -272,7 +272,7 @@ fun FolderScreen(
         ModalBottomSheet(onDismissRequest = { info = null }) {
             Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    KindTile(f.kind)
+                    KindTile(f.kind, name = f.name)
                     Text(f.name, style = MaterialTheme.typography.titleMedium)
                 }
                 InfoLine("Where", (listOfNotNull(server?.name) + location.crumbs).joinToString(" › "))
@@ -310,7 +310,7 @@ fun FileRow(f: RemoteFile, subtitle: String, onClick: () -> Unit, onLong: () -> 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        KindTile(f.kind)
+        KindTile(f.kind, name = f.name)
         Column(Modifier.weight(1f)) {
             Text(f.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -326,7 +326,7 @@ fun Modifier.combinedClickableCompat(onClick: () -> Unit, onLong: () -> Unit) = 
 private fun GridCell(server: Server?, location: Location, f: RemoteFile, onClick: () -> Unit, onLong: () -> Unit, selected: Boolean = false, checked: Boolean? = null) {
     Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(8.dp)).then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)) else Modifier).background(MaterialTheme.colorScheme.surfaceContainerHigh).combinedClickableCompat(onClick, onLong)) {
         if (f.kind == FileKind.Image && server != null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { KindTile(f.kind, 36.dp) }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { KindTile(f.kind, 36.dp, f.name) }
             AsyncImage(
                 model = RemoteImage(server, location.copy(path = f.path), f.modified),
                 contentDescription = f.name,
@@ -335,7 +335,7 @@ private fun GridCell(server: Server?, location: Location, f: RemoteFile, onClick
             )
         } else {
             Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                KindTile(f.kind, 36.dp)
+                KindTile(f.kind, 36.dp, f.name)
                 Text(f.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }

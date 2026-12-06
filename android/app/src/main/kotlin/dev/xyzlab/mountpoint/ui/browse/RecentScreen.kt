@@ -54,7 +54,7 @@ fun RecentScreen(vm: AppViewModel, onOpen: (Recent) -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        KindTile(FileKind.of(r.name, r.isDirectory))
+                        KindTile(FileKind.of(r.name, r.isDirectory), name = r.name)
                         Column(Modifier.weight(1f)) {
                             Text(r.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(

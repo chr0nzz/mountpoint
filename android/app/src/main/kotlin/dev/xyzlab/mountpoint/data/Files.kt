@@ -88,3 +88,27 @@ object Listing {
         return if (v >= 100) "${v.toLong()} ${units[i]}" else String.format(java.util.Locale.ROOT, "%.1f %s", v, units[i])
     }
 }
+
+enum class FolderType(val kind: FileKind?, vararg val names: String) {
+    Music(FileKind.Audio, "music", "audio", "songs", "podcasts", "podcast", "albums", "mp3", "flac"),
+    Movies(FileKind.Video, "movies", "movie", "films", "film", "videos", "video"),
+    Tv(FileKind.Video, "tv", "tv shows", "shows", "series", "anime", "television"),
+    Photos(FileKind.Image, "photos", "photo", "pictures", "pics", "images", "camera", "dcim", "screenshots", "wallpapers"),
+    Downloads(null, "downloads", "download"),
+    Documents(FileKind.Document, "documents", "document", "docs", "papers"),
+    Books(FileKind.Document, "books", "ebooks", "comics", "audiobooks"),
+    Backups(FileKind.Archive, "backups", "backup", "time machine"),
+    Games(null, "games", "roms", "emulation");
+
+    companion object {
+        private val separators = Regex("[_.\\-]+")
+
+        fun of(name: String?): FolderType? {
+            val n = name?.lowercase()?.replace(separators, " ")?.trim()?.replace(Regex("\\s+"), " ") ?: return null
+            if (n.isEmpty()) return null
+            entries.firstOrNull { t -> n in t.names }?.let { return it }
+            val words = n.split(' ')
+            return entries.firstOrNull { t -> words.first() in t.names } ?: entries.firstOrNull { t -> words.last() in t.names }
+        }
+    }
+}

@@ -133,7 +133,7 @@ struct FolderView: View {
                                                 Thumbnail(server: server, location: location.with(path: f.path), file: f)
                                             } else {
                                                 VStack(alignment: .leading) {
-                                                    KindTile(kind: f.kind)
+                                                    KindTile(kind: f.kind, name: f.name)
                                                     Spacer()
                                                     Text(f.name).font(.caption.weight(.medium)).lineLimit(2).foregroundStyle(.primary)
                                                 }
@@ -225,7 +225,7 @@ struct FileRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            KindTile(kind: file.kind)
+            KindTile(kind: file.kind, name: file.name)
             VStack(alignment: .leading, spacing: 2) {
                 Text(file.name).foregroundStyle(Color.primary).lineLimit(1)
                 if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(Color.secondary).lineLimit(1) }
@@ -247,7 +247,7 @@ struct FileInfoView: View {
         NavigationStack {
             List {
                 HStack(spacing: 12) {
-                    KindTile(kind: file.kind, size: 44)
+                    KindTile(kind: file.kind, size: 44, name: file.name)
                     Text(file.name).font(.headline)
                 }
                 LabeledContent("Where", value: ([server?.name ?? ""] + location.crumbs).filter { !$0.isEmpty }.joined(separator: " › "))

@@ -41,7 +41,7 @@ struct BrowseView: View {
                             ForEach(model.favorites) { f in
                                 Button { path.append(.folder(f.location)) } label: {
                                     VStack(alignment: .leading, spacing: 10) {
-                                        KindTile(kind: .folder)
+                                        KindTile(kind: .folder, name: f.name)
                                         VStack(alignment: .leading, spacing: 1) {
                                             Text(f.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                                             Text(model.server(f.serverId)?.name ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)

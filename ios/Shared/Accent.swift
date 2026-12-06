@@ -105,6 +105,63 @@ enum FileKind: String, Sendable, CaseIterable {
     }
 }
 
+enum FolderType: CaseIterable, Sendable {
+    case music, movies, tv, photos, downloads, documents, books, backups, games
+
+    var names: Set<String> {
+        switch self {
+        case .music: ["music", "audio", "songs", "podcasts", "podcast", "albums", "mp3", "flac"]
+        case .movies: ["movies", "movie", "films", "film", "videos", "video"]
+        case .tv: ["tv", "tv shows", "shows", "series", "anime", "television"]
+        case .photos: ["photos", "photo", "pictures", "pics", "images", "camera", "dcim", "screenshots", "wallpapers"]
+        case .downloads: ["downloads", "download"]
+        case .documents: ["documents", "document", "docs", "papers"]
+        case .books: ["books", "ebooks", "comics", "audiobooks"]
+        case .backups: ["backups", "backup", "time machine"]
+        case .games: ["games", "roms", "emulation"]
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .music: "music.note"
+        case .movies: "film"
+        case .tv: "tv"
+        case .photos: "photo"
+        case .downloads: "arrow.down.circle"
+        case .documents: "doc.text"
+        case .books: "book.closed"
+        case .backups: "archivebox"
+        case .games: "gamecontroller"
+        }
+    }
+
+    var kind: FileKind? {
+        switch self {
+        case .music: .audio
+        case .movies, .tv: .video
+        case .photos: .image
+        case .documents, .books: .document
+        case .backups: .archive
+        case .downloads, .games: nil
+        }
+    }
+
+    static func of(_ name: String?) -> FolderType? {
+        guard let name else { return nil }
+        let n = name.lowercased()
+            .replacingOccurrences(of: #"[_.\-]+"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty else { return nil }
+        if let hit = allCases.first(where: { $0.names.contains(n) }) { return hit }
+        let words = n.split(separator: " ").map(String.init)
+        if let first = words.first, let hit = allCases.first(where: { $0.names.contains(first) }) { return hit }
+        if let last = words.last, let hit = allCases.first(where: { $0.names.contains(last) }) { return hit }
+        return nil
+    }
+}
+
 extension UIColor {
     convenience init(hex: UInt32) {
         self.init(
