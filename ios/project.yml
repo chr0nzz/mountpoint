@@ -82,6 +82,7 @@ targets:
       - framework: Vendor/MobileVLCKit.xcframework
         embed: true
       - package: AMSMB2
+        embed: true
       - package: GRDB
       - package: GoogleCast
         product: GoogleCastDynamic
