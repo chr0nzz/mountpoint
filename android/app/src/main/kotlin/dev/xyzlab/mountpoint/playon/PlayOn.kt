@@ -161,7 +161,7 @@ class PlayOn(private val app: MountpointApp) {
     }
 
     private fun castRoutes(): List<MediaRouter.RouteInfo> = runCatching {
-        router.routes.filter { !it.isDefaultOrBluetooth && it.isEnabled && it.matchesSelector(selector) }
+        router.routes.filter { !it.isDefault && !it.isBluetooth && it.isEnabled && it.matchesSelector(selector) }
     }.getOrDefault(emptyList())
 
     private fun publish() {

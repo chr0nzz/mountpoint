@@ -85,7 +85,7 @@ object Subtitles {
     private val stamp = Regex("""(\d{1,2}:\d{2}:\d{2}),(\d{3})""")
 
     fun srtToVtt(srt: String): String {
-        val body = srt.removePrefix("﻿").replace("\r\n", "\n").replace('\r', '\n')
+        val body = srt.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n')
         return "WEBVTT\n\n" + stamp.replace(body) { "${it.groupValues[1]}.${it.groupValues[2]}" }.trim() + "\n"
     }
 }
@@ -226,7 +226,7 @@ class LanServer(private val files: MediaFiles, private val address: () -> InetAd
             read += n
         }
         val text = String(bytes, 0, read, Charsets.UTF_8)
-        val body = (if (text.trimStart('﻿').startsWith("WEBVTT")) text else Subtitles.srtToVtt(text)).toByteArray()
+        val body = (if (text.trimStart('\uFEFF').startsWith("WEBVTT")) text else Subtitles.srtToVtt(text)).toByteArray()
         write(out, "HTTP/1.1 200 OK\r\nContent-Type: text/vtt; charset=utf-8\r\nContent-Length: ${body.size}\r\n$COMMON")
         if (request.method == "GET") out.write(body)
         out.flush()

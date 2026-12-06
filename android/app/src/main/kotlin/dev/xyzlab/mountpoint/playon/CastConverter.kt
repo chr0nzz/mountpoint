@@ -1,6 +1,7 @@
 package dev.xyzlab.mountpoint.playon
 
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.cast.MediaItemConverter
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -26,7 +27,7 @@ class CastConverter(private val playOn: PlayOn) : MediaItemConverter {
             putString(CastMetadata.KEY_TITLE, p?.title ?: (md.title ?: md.displayTitle)?.toString() ?: "")
             p?.artist?.let { putString(CastMetadata.KEY_ARTIST, it) }
             p?.album?.let { putString(CastMetadata.KEY_ALBUM_TITLE, it) }
-            p?.art?.let { addImage(WebImage(android.net.Uri.parse(it))) }
+            p?.art?.let { addImage(WebImage(it.toUri())) }
         }
         val subtitles = mediaItem.localConfiguration?.subtitleConfigurations.orEmpty().mapIndexedNotNull { i, s ->
             val location = MediaUri.parse(s.uri) ?: return@mapIndexedNotNull null
@@ -60,7 +61,7 @@ class CastConverter(private val playOn: PlayOn) : MediaItemConverter {
         id?.let { known[it] }?.let { return it }
         val url = info?.contentUrl ?: info?.contentId ?: ""
         val location = playOn.lan.location(url)
-        val uri = location?.let { MediaUri.of(it) } ?: android.net.Uri.parse(url)
+        val uri = location?.let { MediaUri.of(it) } ?: url.toUri()
         val m = info?.metadata
         return MediaItem.Builder()
             .setMediaId(id ?: uri.toString())

@@ -80,7 +80,7 @@ class PlayOnTest {
         assertEquals("/a/b", r?.path)
         assertEquals("bytes=0-1", r?.headers?.get("range"))
         assertNull(Request.read(ByteArrayInputStream("GET / HTTP/1.1\r\n".toByteArray())))
-        assertEquals("WEBVTT\n\n1\n00:00:00.500 --> 00:00:02.000\nHello\n", Subtitles.srtToVtt("﻿1\r\n00:00:00,500 --> 00:00:02,000\r\nHello\r\n"))
+        assertEquals("WEBVTT\n\n1\n00:00:00.500 --> 00:00:02.000\nHello\n", Subtitles.srtToVtt("\uFEFF1\r\n00:00:00,500 --> 00:00:02,000\r\nHello\r\n"))
         assertEquals("audio/flac", Mime.of("01 Song.FLAC"))
         assertEquals("video/x-matroska", Mime.of("a.mkv"))
         assertEquals("application/octet-stream", Mime.of("noext"))
