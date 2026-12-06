@@ -55,14 +55,16 @@ import java.util.Date
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DetailPane(vm: AppViewModel, modifier: Modifier = Modifier, onCopy: () -> Unit = {}, onOpen: (dev.xyzlab.mountpoint.data.Server, dev.xyzlab.mountpoint.data.Location, dev.xyzlab.mountpoint.data.RemoteFile, List<dev.xyzlab.mountpoint.data.RemoteFile>) -> Unit = { _, _, _, _ -> }) {
+fun DetailPane(vm: AppViewModel, modifier: Modifier = Modifier, onCopy: () -> Unit = {}, onOpen: (dev.xyzlab.mountpoint.data.Server, dev.xyzlab.mountpoint.data.Location, dev.xyzlab.mountpoint.data.RemoteFile, List<dev.xyzlab.mountpoint.data.RemoteFile>) -> Unit = { _, _, _, _ -> }, onPlayer: () -> Unit = {}) {
+    val nowPlaying by vm.music.state.collectAsState()
     val selection by vm.selection.collectAsState()
     val s = selection
     var sheet by remember { mutableStateOf(false) }
     val ask = rememberNotificationAsk()
     Box(modifier.fillMaxSize().statusBarsPadding()) {
         if (s == null) {
-            Empty(MpIcons.Logo, "Nothing selected", "Pick a file to see it here.")
+            if (nowPlaying.active) dev.xyzlab.mountpoint.ui.player.InlinePlayer(vm, onExpand = onPlayer)
+            else Empty(MpIcons.Logo, "Nothing selected", "Pick a file to see it here.")
             return@Box
         }
         val f = s.file

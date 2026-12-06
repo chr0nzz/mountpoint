@@ -32,6 +32,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -193,6 +200,23 @@ fun App(vm: AppViewModel) {
 
     val adaptive = currentWindowAdaptiveInfo()
     val wide = adaptive.windowSizeClass.isWidthAtLeastBreakpoint(600)
+    val expanded = adaptive.windowSizeClass.isWidthAtLeastBreakpoint(840)
+    var railWidth by remember { mutableFloatStateOf(0f) }
+    val selected by vm.selection.collectAsState()
+    val nowPlaying by vm.music.state.collectAsState()
+    fun go(i: Int) {
+        val route = tabs[i].third
+        if (tab == i) {
+            nav.popBackStack(route, inclusive = false)
+            return
+        }
+        tab = i
+        nav.navigate(route) {
+            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
     val hinge = adaptive.windowPosture.hingeList.firstOrNull { it.isVertical }
     val density = LocalDensity.current
     val openFile: (Server, Location, RemoteFile, List<RemoteFile>) -> Unit = { server, location, file, all ->
@@ -200,7 +224,7 @@ fun App(vm: AppViewModel) {
         when (file.kind) {
             FileKind.Image -> nav.navigate(PhotoRoute(location.serverId, location.share, folder.path, file.name))
             FileKind.Video -> context.startActivity(VideoActivity.intent(context, location))
-            FileKind.Audio -> { vm.playFolder(server, folder, all, file); nav.navigate(MusicRoute) }
+            FileKind.Audio -> { vm.playFolder(server, folder, all, file); if (wide) vm.select(null) else nav.navigate(MusicRoute) }
             FileKind.Playlist -> nav.navigate(PlaylistRoute(location.serverId, location.share, location.path))
             else -> vm.transfer(Target.Open, listOf(Pick(server, location, file)))
         }
@@ -209,15 +233,24 @@ fun App(vm: AppViewModel) {
         if (wide) { server, location, file, all -> vm.select(Selection(server, location, file, all)) } else openFile
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val split = hinge?.let { with(density) { it.bounds.left.toDp() } } ?: (maxWidth * 0.42f).coerceIn(320.dp, 460.dp)
+        val split = hinge?.let { with(density) { (it.bounds.left - railWidth).toDp() } } ?: (maxWidth * 0.42f).coerceIn(320.dp, 460.dp)
         val gap = hinge?.let { with(density) { (it.bounds.right - it.bounds.left).toDp() } } ?: 0.dp
         Row(Modifier.fillMaxSize()) {
-            Column(if (wide) Modifier.width(split).fillMaxHeight() else Modifier.fillMaxSize()) {
+            if (!(expanded && showBar)) railWidth = 0f
+            if (expanded && showBar) {
+                NavigationRail(Modifier.fillMaxHeight().onSizeChanged { railWidth = it.width.toFloat() }.statusBarsPadding()) {
+                    Spacer(Modifier.height(12.dp))
+                    tabs.forEachIndexed { i, (label, icon, _) ->
+                        NavigationRailItem(selected = tab == i, onClick = { go(i) }, icon = { Icon(icon, null) }, label = { Text(label) })
+                    }
+                }
+            }
+            Column(if (wide && !fullScreen) Modifier.width(split).fillMaxHeight() else Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
                     Routes(vm, nav, onFile)
                 }
-                if (!fullScreen) MiniPlayer(vm) { nav.navigate(MusicRoute) }
-                if (showBar) {
+                if (!fullScreen && !(wide && nowPlaying.active && selected == null)) MiniPlayer(vm) { nav.navigate(MusicRoute) }
+                if (showBar && !expanded) {
                     NavigationBar {
                         tabs.forEachIndexed { i, (label, icon, route) ->
                             NavigationBarItem(
@@ -241,10 +274,10 @@ fun App(vm: AppViewModel) {
                     }
                 }
             }
-            if (wide) {
+            if (wide && !fullScreen) {
                 Spacer(Modifier.width(gap))
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                DetailPane(vm, Modifier.weight(1f), onCopy = { nav.navigate(CopyRoute) }, onOpen = openFile)
+                DetailPane(vm, Modifier.weight(1f), onCopy = { nav.navigate(CopyRoute) }, onOpen = openFile, onPlayer = { nav.navigate(MusicRoute) })
             }
         }
     }

@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -228,6 +230,43 @@ private fun Gallery(
     val current = photos[pager.currentPage.coerceIn(0, photos.size - 1)]
     LaunchedEffect(pager.currentPage) { strip.animateScrollToItem((pager.currentPage - 2).coerceAtLeast(0)); onShown(current) }
 
+    val filmstrip: @Composable () -> Unit = {
+        LazyRow(state = strip, horizontalArrangement = Arrangement.spacedBy(3.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) {
+            itemsIndexed(photos, key = { _, f -> f.path }) { i, f ->
+                AsyncImage(
+                    model = model(f),
+                    contentDescription = f.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(if (i == pager.currentPage) 52.dp else 40.dp, 52.dp).clip(RoundedCornerShape(6.dp))
+                        .then(if (i == pager.currentPage) Modifier.border(2.dp, Color.White, RoundedCornerShape(6.dp)) else Modifier)
+                        .clickable { scope.launch { pager.animateScrollToPage(i) } },
+                )
+            }
+        }
+    }
+    val hinge = dev.xyzlab.mountpoint.ui.components.tabletopHinge()
+    if (hinge != null) {
+        dev.xyzlab.mountpoint.ui.components.TabletopLayout(hinge, top = {
+            HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, beyondViewportPageCount = 1) { page ->
+                val f = photos[page]
+                ZoomableImage(model(f), f.name, onZoom = { zoomed = it }, onTap = {})
+            }
+        }) {
+            Column(Modifier.fillMaxSize().navigationBarsPadding().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) { Icon(MpIcons.Back, "Back", tint = Color.White) }
+                    Column(Modifier.weight(1f)) {
+                        Text(current.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${pager.currentPage + 1} of ${photos.size} · " + Listing.size(current.size) + " · " + DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(current.modified)), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                filmstrip()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { actions(current) }
+            }
+        }
+        return
+    }
+
     HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, beyondViewportPageCount = 1) { page ->
         val f = photos[page]
         ZoomableImage(model(f), f.name, onZoom = { zoomed = it }, onTap = { chrome = !chrome })
@@ -253,18 +292,7 @@ private fun Gallery(
                         Text(crumbs, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                LazyRow(state = strip, horizontalArrangement = Arrangement.spacedBy(3.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) {
-                    itemsIndexed(photos, key = { _, f -> f.path }) { i, f ->
-                        AsyncImage(
-                            model = model(f),
-                            contentDescription = f.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(if (i == pager.currentPage) 52.dp else 40.dp, 52.dp).clip(RoundedCornerShape(6.dp))
-                                .then(if (i == pager.currentPage) Modifier.border(2.dp, Color.White, RoundedCornerShape(6.dp)) else Modifier)
-                                .clickable { scope.launch { pager.animateScrollToPage(i) } },
-                        )
-                    }
-                }
+                filmstrip()
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     actions(current)
                 }
@@ -329,7 +357,7 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit, onSavePlaylist: () -> Unit
         )
     }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding().navigationBarsPadding()) {
+    val header: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(MpIcons.Down, "Close") }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -341,19 +369,19 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit, onSavePlaylist: () -> Unit
             }
             IconButton(onClick = { vm.music.stop(); onBack() }) { Icon(MpIcons.Close, "Stop") }
         }
-        if (!state.active) {
-            Empty(MpIcons.Music, "Nothing playing", "Open a song in a folder to play the folder.")
-            return@Column
-        }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp)) {
+    }
+    val media: @Composable (Modifier) -> Unit = { modifier ->
+        Box(modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
             when (panel) {
                 1 -> LyricsView(lyrics, state.positionMs) { vm.music.seek(it) }
                 2 -> QueuePanel(vm, queue, state.index) { vm.preparePlaylist(queue); onSavePlaylist() }
                 else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                    Artwork(state.metadata.artworkData ?: state.metadata.artworkUri, Modifier.fillMaxWidth().aspectRatio(1f), 32)
+                    Artwork(state.metadata.artworkData ?: state.metadata.artworkUri, Modifier.align(Alignment.CenterHorizontally).aspectRatio(1f), 32)
                 }
             }
         }
+    }
+    val controls: @Composable () -> Unit = {
         Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
             Text(state.metadata.label(), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull(state.metadata.artist?.toString(), state.metadata.albumTitle?.toString()).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -389,6 +417,27 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit, onSavePlaylist: () -> Unit
             }
         }
     }
+    val hinge = dev.xyzlab.mountpoint.ui.components.tabletopHinge()
+    if (hinge != null && state.active) {
+        dev.xyzlab.mountpoint.ui.components.TabletopLayout(hinge, Modifier.background(MaterialTheme.colorScheme.surface), top = {
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                header()
+                media(Modifier.weight(1f))
+            }
+        }) {
+            Column(Modifier.fillMaxSize().navigationBarsPadding(), verticalArrangement = Arrangement.Center) { controls() }
+        }
+        return
+    }
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding().navigationBarsPadding()) {
+        header()
+        if (!state.active) {
+            Empty(MpIcons.Music, "Nothing playing", "Open a song in a folder to play the folder.")
+            return@Column
+        }
+        media(Modifier.weight(1f))
+        controls()
+    }
 }
 
 @Composable
@@ -409,6 +458,55 @@ private fun LyricsView(lines: List<LyricLine>, position: Long, onSeek: (Long) ->
                 fontWeight = if (i == current) FontWeight.Bold else FontWeight.Medium,
                 textAlign = TextAlign.Start,
             )
+        }
+    }
+}
+
+@Composable
+fun InlinePlayer(vm: AppViewModel, onExpand: () -> Unit, modifier: Modifier = Modifier) {
+    val state by vm.music.state.collectAsState()
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    var playOnOpen by remember { mutableStateOf(false) }
+    val activeOutput by vm.playOn.active.collectAsState()
+    val outputs by vm.playOn.outputs.collectAsState()
+    if (playOnOpen) {
+        PlayOnSheet(
+            playOn = vm.playOn,
+            subtitle = listOfNotNull(state.metadata.label().ifEmpty { null }, state.metadata.artist?.toString()).joinToString(" · "),
+            volume = if (state.remote) state.volume else null,
+            onVolume = { vm.music.setVolume(it) },
+            onPick = { vm.playOn.select(it.id) },
+            onDismiss = { playOnOpen = false },
+        )
+    }
+    Column(modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 16.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Artwork(state.metadata.artworkData ?: state.metadata.artworkUri, Modifier.weight(1f, fill = false).widthIn(max = 420.dp).aspectRatio(1f).clickable(onClick = onExpand), 28)
+        Spacer(Modifier.height(20.dp))
+        Column(Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
+            Text(state.metadata.label(), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(state.metadata.artist?.toString(), state.metadata.albumTitle?.toString()).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (activeOutput != PlayOn.PHONE) {
+                Text("Playing on ${outputs.firstOrNull { it.id == activeOutput }?.name ?: "speaker"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            Slider(
+                value = dragging ?: state.fraction,
+                onValueChange = { dragging = it },
+                onValueChangeFinished = { dragging?.let { vm.music.seek((it * state.durationMs).toLong()) }; dragging = null },
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(clock(dragging?.let { (it * state.durationMs).toLong() } ?: state.positionMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(clock(state.durationMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = vm.music::shuffle) { Icon(MpIcons.Shuffle, "Shuffle", tint = if (state.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
+                FilledTonalIconButton(onClick = vm.music::previous, modifier = Modifier.size(52.dp)) { Icon(MpIcons.Previous, "Previous") }
+                FilledIconButton(onClick = vm.music::toggle, modifier = Modifier.size(width = 96.dp, height = 64.dp), shape = RoundedCornerShape(22.dp)) {
+                    Icon(if (state.playing) MpIcons.Pause else MpIcons.Play, if (state.playing) "Pause" else "Play", Modifier.size(28.dp))
+                }
+                FilledTonalIconButton(onClick = vm.music::next, modifier = Modifier.size(52.dp)) { Icon(MpIcons.Next, "Next") }
+                IconButton(onClick = { playOnOpen = true }) { Icon(MpIcons.Cast, "Play on", tint = if (activeOutput != PlayOn.PHONE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            TextButton(onClick = onExpand, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Lyrics and queue") }
         }
     }
 }

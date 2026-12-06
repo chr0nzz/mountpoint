@@ -37,7 +37,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -313,7 +313,8 @@ fun VideoScreen(player: Player, title: String, pip: Boolean, onBack: () -> Unit,
     var dragging by remember { mutableStateOf<Float?>(null) }
     var menu by remember { mutableStateOf<Int?>(null) }
     var lastTouch by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val tabletop = currentWindowAdaptiveInfo().windowPosture.isTabletop
+    val hinge = dev.xyzlab.mountpoint.ui.components.tabletopHinge()
+    val tabletop = hinge != null
 
     LaunchedEffect(player) {
         while (true) {
@@ -375,13 +376,12 @@ fun VideoScreen(player: Player, title: String, pip: Boolean, onBack: () -> Unit,
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (tabletop && !pip) {
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    ContentFrame(player, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                    Subtitles(player, Modifier.fillMaxSize())
-                }
-                Column(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surface).safeDrawingPadding().padding(horizontal = 24.dp, vertical = 12.dp)) {
+        if (hinge != null && !pip) {
+            dev.xyzlab.mountpoint.ui.components.TabletopLayout(hinge, top = {
+                ContentFrame(player, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                Subtitles(player, Modifier.fillMaxSize())
+            }) {
+                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).navigationBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp)) {
                     topBar()
                     Spacer(Modifier.height(12.dp))
                     controls(Modifier.fillMaxWidth())
