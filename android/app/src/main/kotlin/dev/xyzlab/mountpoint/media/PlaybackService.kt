@@ -28,7 +28,8 @@ import kotlinx.coroutines.launch
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var cast: CastPlayer? = null
-    private var upnp: UpnpPlayer? = null
+    private var tagged: TaggedPlayer? = null
+    private var upnp: TaggedPlayer? = null
     private val scope = MainScope()
     private val app get() = application as MountpointApp
     private val widgets by lazy { WidgetSync(app, scope) }
@@ -52,7 +53,9 @@ class PlaybackService : MediaSessionService() {
             .setRemotePlayer(RemoteCastPlayer.Builder(this).setMediaItemConverter(CastConverter(app.playOn)).build())
             .build()
         cast = player
-        player.addListener(widgetListener)
+        val wrapped = TaggedPlayer(player, app.playOn.tags, scope)
+        tagged = wrapped
+        wrapped.addListener(widgetListener)
         player.addListener(object : Player.Listener {
             override fun onDeviceInfoChanged(deviceInfo: DeviceInfo) {
                 if (deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE) handoff(player) else if (upnp == null) app.playOn.lan.stop()
@@ -61,7 +64,7 @@ class PlaybackService : MediaSessionService() {
         val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
             android.app.PendingIntent.getActivity(this, 1, it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), android.app.PendingIntent.FLAG_IMMUTABLE)
         }
-        session = MediaSession.Builder(this, player)
+        session = MediaSession.Builder(this, wrapped)
             .setBitmapLoader(DataSourceBitmapLoader.Builder(this).setDataSourceFactory(factory).build())
             .apply { if (open != null) setSessionActivity(open) }
             .build()
@@ -74,14 +77,15 @@ class PlaybackService : MediaSessionService() {
     private fun route(renderer: Renderer?) {
         val s = session ?: return
         val castPlayer = cast ?: return
+        val castTagged = tagged ?: return
         val current = upnp
-        if (renderer?.id == current?.renderer?.id) return
+        if (renderer?.id == (current?.inner as? UpnpPlayer)?.renderer?.id) return
         val from = s.player
-        val to: Player = if (renderer == null) castPlayer else UpnpPlayer(mainLooper, renderer) { app.playOn.prepare(it) }
+        val to: Player = if (renderer == null) castTagged else TaggedPlayer(UpnpPlayer(mainLooper, renderer) { app.playOn.prepare(it) }, app.playOn.tags, scope)
         move(from, to)
-        to.addListener(widgetListener)
+        if (to !== castTagged) to.addListener(widgetListener)
         s.player = to
-        upnp = to as? UpnpPlayer
+        upnp = if (to === castTagged) null else to as TaggedPlayer
         if (current != null) current.release() else from.stop()
         if (renderer == null) {
             if (castPlayer.deviceInfo.playbackType != DeviceInfo.PLAYBACK_TYPE_REMOTE) app.playOn.lan.stop()
@@ -120,10 +124,11 @@ class PlaybackService : MediaSessionService() {
         upnp?.release()
         upnp = null
         session?.run {
-            cast?.release()
+            tagged?.release()
             release()
         }
         cast = null
+        tagged = null
         session = null
         app.playOn.lan.stop()
         super.onDestroy()

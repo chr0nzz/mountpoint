@@ -65,7 +65,9 @@ class SmbMediaFiles(private val app: MountpointApp) : MediaFiles {
 
 @OptIn(UnstableApi::class)
 class PlayOn(private val app: MountpointApp) {
-    val lan = LanServer(SmbMediaFiles(app)) { lanAddress(app) }
+    private val files = SmbMediaFiles(app)
+    val tags = Tags(files)
+    val lan = LanServer(files, art = { tags.read(it)?.artworkData }) { lanAddress(app) }
 
     private val scope: CoroutineScope = MainScope()
     private val router: MediaRouter by lazy { MediaRouter.getInstance(app) }
@@ -234,8 +236,9 @@ class PlayOn(private val app: MountpointApp) {
         url ?: return null
         val name = location?.path?.substringAfterLast('/') ?: uri.lastPathSegment ?: ""
         val mime = Mime.of(name)
-        val md = item.mediaMetadata
+        val md = Tags.merge(item.mediaMetadata, location?.let { tags.cached(it) })
         val art = md.artworkUri?.let { a -> MediaUri.parse(a)?.let { lan.url(it) } ?: a.toString().takeIf { it.startsWith("http") } }
+            ?: location?.takeIf { mime.startsWith("audio/") }?.let { lan.url(it, LanServer.Kind.Art) }
         return Prepared(
             url = url,
             mime = mime,

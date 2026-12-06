@@ -111,8 +111,12 @@ interface MediaFiles {
     suspend fun open(location: Location): Opened
 }
 
-class LanServer(private val files: MediaFiles, private val address: () -> InetAddress?) {
-    enum class Kind { File, Vtt }
+class LanServer(
+    private val files: MediaFiles,
+    private val art: suspend (Location) -> ByteArray? = { null },
+    private val address: () -> InetAddress?,
+) {
+    enum class Kind { File, Vtt, Art }
     private data class Route(val location: Location, val kind: Kind)
 
     private val token: String = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
@@ -159,7 +163,13 @@ class LanServer(private val files: MediaFiles, private val address: () -> InetAd
         val s = socket ?: return null
         val id = UUID.randomUUID().toString()
         routes[id] = Route(location, kind)
-        val name = location.path.substringAfterLast('/').let { if (kind == Kind.Vtt) it.substringBeforeLast('.') + ".vtt" else it }
+        val name = location.path.substringAfterLast('/').let {
+            when (kind) {
+                Kind.Vtt -> it.substringBeforeLast('.') + ".vtt"
+                Kind.Art -> "cover"
+                Kind.File -> it
+            }
+        }
         val encoded = URLEncoder.encode(name, "UTF-8").replace("+", "%20")
         val ip = host?.hostAddress ?: return null
         val url = "http://$ip:${s.localPort}/$token/$id/$encoded"
@@ -182,6 +192,7 @@ class LanServer(private val files: MediaFiles, private val address: () -> InetAd
         val request = Request.read(input) ?: return
         if (request.method != "GET" && request.method != "HEAD") return status(out, 405, "Method Not Allowed")
         val route = route(request.path) ?: return status(out, 404, "Not Found")
+        if (route.kind == Kind.Art) return cover(out, request, route.location)
         val opened = runCatching { runBlocking { files.open(route.location) } }.getOrNull() ?: return status(out, 404, "Not Found")
         opened.use { file ->
             if (route.kind == Kind.Vtt) return vtt(out, request, file)
@@ -214,6 +225,13 @@ class LanServer(private val files: MediaFiles, private val address: () -> InetAd
             }
             out.flush()
         }
+    }
+
+    private fun cover(out: OutputStream, request: Request, location: Location) {
+        val bytes = runCatching { runBlocking { art(location) } }.getOrNull() ?: return status(out, 404, "Not Found")
+        write(out, "HTTP/1.1 200 OK\r\nContent-Type: ${Tags.imageType(bytes)}\r\nContent-Length: ${bytes.size}\r\n$COMMON")
+        if (request.method == "GET") out.write(bytes)
+        out.flush()
     }
 
     private fun vtt(out: OutputStream, request: Request, file: MediaFiles.Opened) {

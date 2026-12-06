@@ -12,9 +12,12 @@ import dev.xyzlab.mountpoint.playon.Renderer
 import dev.xyzlab.mountpoint.playon.Request
 import dev.xyzlab.mountpoint.playon.Ssdp
 import dev.xyzlab.mountpoint.playon.Subtitles
+import dev.xyzlab.mountpoint.playon.Tags
 import dev.xyzlab.mountpoint.playon.UpnpControl
 import dev.xyzlab.mountpoint.playon.UpnpError
 import dev.xyzlab.mountpoint.playon.Xml
+import androidx.media3.common.MediaMetadata
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -129,6 +132,41 @@ class PlayOnTest {
             server.stop()
         }
         assertFalse(server.running)
+    }
+
+    @Test
+    fun servesEmbeddedCoverArt() {
+        val png = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 1, 2, 3)
+        val song = Location("s", "Media", "Music/01 Song.flac")
+        val server = LanServer(files, art = { if (it == song) png else null }) { InetAddress.getLoopbackAddress() }
+        try {
+            val url = server.url(song, LanServer.Kind.Art)!!
+            assertTrue(url.endsWith("/cover"))
+            val (head, body) = raw(url)
+            assertTrue(head, head.startsWith("HTTP/1.1 200"))
+            assertTrue(head.contains("Content-Type: image/png"))
+            assertArrayEquals(png, body)
+            assertTrue(raw(server.url(Location("s", "Media", "Music/02 Other.flac"), LanServer.Kind.Art)!!).first.startsWith("HTTP/1.1 404"))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun mergesTagsUnderQueueMetadata() {
+        val art = byteArrayOf(1, 2, 3)
+        val item = MediaMetadata.Builder().setDisplayTitle("01 Song").setAlbumTitle("Folder").build()
+        val tags = MediaMetadata.Builder().setTitle("Song").setArtist("Artist").setAlbumTitle("Album")
+            .setArtworkData(art, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
+        val merged = Tags.merge(item, tags)
+        assertEquals("Song", merged.title)
+        assertEquals("01 Song", merged.displayTitle)
+        assertEquals("Artist", merged.artist)
+        assertEquals("Folder", merged.albumTitle)
+        assertArrayEquals(art, merged.artworkData)
+        assertEquals(item, Tags.merge(item, null))
+        assertEquals("image/jpeg", Tags.imageType(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0)))
+        assertEquals("image/webp", Tags.imageType("RIFF0000WEBPVP8 ".toByteArray()))
     }
 
     @Test
