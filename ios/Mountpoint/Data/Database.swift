@@ -71,6 +71,11 @@ enum AppDatabase {
                 t.column("updatedAt", .datetime).notNull()
             }
         }
+        m.registerMigration("v5") { db in
+            try db.alter(table: "offline") { t in
+                t.add(column: "root", .text)
+            }
+        }
         return m
     }
 

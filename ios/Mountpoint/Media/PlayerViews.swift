@@ -10,7 +10,9 @@ struct OpenRequest: Identifiable {
     var location: Location
     var file: RemoteFile
     var siblings: [RemoteFile]
+    var local: [String: URL] = [:]
     var id: String { location.serverId + location.share + location.path }
+    var isLocal: Bool { !local.isEmpty }
 }
 
 struct AVVideoView: UIViewControllerRepresentable {
@@ -64,7 +66,7 @@ final class VideoSession {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
             try AVAudioSession.sharedInstance().setActive(true)
             model.music.pausePlayback()
-            let url = try await model.media.url(for: request.server, request.location)
+            let url = if let local = request.local[request.file.path] { local } else { try await model.media.url(for: request.server, request.location) }
             let saved = (try? await model.db.read { try PlaybackPosition.fetchOne($0, key: Resume.key(request.location)) })
             let resume = Resume.start(saved: Double(saved?.positionMs ?? 0) / 1000, duration: Double(saved?.durationMs ?? 0) / 1000)
             if MediaNames.needsVLC(request.file, siblings: request.siblings) {
@@ -95,6 +97,7 @@ final class VideoSession {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         var out: [URL] = []
         for sub in MediaNames.subtitles(for: request.file, in: request.siblings) {
+            if let local = request.local[sub.path] { out.append(local); continue }
             guard let data = try? await model.smb.data(request.server, request.location.with(path: sub.path), limit: 4 * 1024 * 1024) else { continue }
             let url = dir.appendingPathComponent(sub.name)
             if (try? data.write(to: url)) != nil { out.append(url) }
@@ -268,9 +271,10 @@ struct PhotoViewer: View {
     @State private var selection: String = ""
     @State private var chrome = true
     @State private var info = false
+    @State private var sharing: URL?
 
     private var photos: [RemoteFile] {
-        request.siblings.filter { $0.kind == .image }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        request.siblings.filter { !request.isLocal || request.local[$0.path] != nil }.filter { $0.kind == .image }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     private var folder: Location { request.location.parent ?? request.location.with(path: "") }
@@ -280,7 +284,7 @@ struct PhotoViewer: View {
         NavigationStack {
             TabView(selection: $selection) {
                 ForEach(photos) { f in
-                    ZoomablePhoto(server: request.server, location: folder.with(path: f.path), file: f, pixels: 2400 * min(scale, 2)) { withAnimation { chrome.toggle() } }
+                    ZoomablePhoto(server: request.server, location: folder.with(path: f.path), file: f, local: request.local[f.path], pixels: 2400 * min(scale, 2)) { withAnimation { chrome.toggle() } }
                         .tag(f.path)
                 }
             }
@@ -309,7 +313,9 @@ struct PhotoViewer: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 3) {
                                     ForEach(photos) { f in
-                                        Thumbnail(server: request.server, location: folder.with(path: f.path), file: f)
+                                        Group {
+                                            if let local = request.local[f.path] { LocalThumbnail(url: local) } else { Thumbnail(server: request.server, location: folder.with(path: f.path), file: f) }
+                                        }
                                             .frame(width: f.path == selection ? 48 : 32, height: 48)
                                             .clipShape(.rect(cornerRadius: 5))
                                             .overlay { if f.path == selection { RoundedRectangle(cornerRadius: 5).stroke(.white, lineWidth: 2) } }
@@ -324,9 +330,14 @@ struct PhotoViewer: View {
                         let pick = [Pick(server: request.server, location: folder.with(path: current.path), file: current)]
                         GlassEffectContainer {
                             HStack(spacing: 4) {
-                                Button("Share", systemImage: "square.and.arrow.up") { _ = model.transfers.enqueue(.share, pick) }
-                                Button("Save to Photos", systemImage: "square.and.arrow.down") { _ = model.transfers.enqueue(.photos, pick) }
-                                Button("Keep Offline", systemImage: "checkmark.circle") { _ = model.transfers.enqueue(.offline, pick) }
+                                if let local = request.local[current.path] {
+                                    Button("Share", systemImage: "square.and.arrow.up") { sharing = local }
+                                    Button("Remove from iPhone", systemImage: "trash") { model.transfers.removeOffline(path: current.path, in: request.location); dismiss() }
+                                } else {
+                                    Button("Share", systemImage: "square.and.arrow.up") { _ = model.transfers.enqueue(.share, pick) }
+                                    Button("Save to Photos", systemImage: "square.and.arrow.down") { _ = model.transfers.enqueue(.photos, pick) }
+                                    Button("Keep Offline", systemImage: "checkmark.circle") { _ = model.transfers.enqueue(.offline, pick) }
+                                }
                             }
                             .labelStyle(.iconOnly).font(.title3).frame(height: 48).padding(.horizontal, 16)
                             .glassEffect(.regular.interactive(), in: .capsule)
@@ -337,8 +348,9 @@ struct PhotoViewer: View {
             }
         }
         .preferredColorScheme(.dark)
+        .sheet(item: $sharing) { url in ActivitySheet(items: [url]) { sharing = nil }.presentationDetents([.medium]) }
         .onAppear { if selection.isEmpty { selection = request.file.path } }
-        .onChange(of: selection) { model.touch(folder.with(path: selection), isDirectory: false) }
+        .onChange(of: selection) { if !request.isLocal { model.touch(folder.with(path: selection), isDirectory: false) } }
     }
 }
 
@@ -347,6 +359,7 @@ struct ZoomablePhoto: View {
     var server: Server
     var location: Location
     var file: RemoteFile
+    var local: URL? = nil
     var pixels: CGFloat
     var tap: () -> Void
     @State private var image: UIImage?
@@ -373,9 +386,31 @@ struct ZoomablePhoto: View {
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .task(id: file.path) {
+            if let local {
+                image = await Self.decode(local, pixels: pixels)
+                return
+            }
             guard let data = try? await model.smb.data(server, location, limit: 80 * 1024 * 1024) else { return }
             image = Thumbnails.downsample(data, pixels: pixels)
         }
+    }
+
+    @concurrent nonisolated static func decode(_ url: URL, pixels: CGFloat) async -> UIImage? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return Thumbnails.downsample(data, pixels: pixels)
+    }
+}
+
+struct LocalThumbnail: View {
+    var url: URL
+    @Environment(\.displayScale) private var scale
+    @State private var image: UIImage?
+
+    var body: some View {
+        Rectangle().fill(.quaternary)
+            .overlay { if let image { Image(uiImage: image).resizable().scaledToFill() } }
+            .clipped()
+            .task(id: url) { image = await ZoomablePhoto.decode(url, pixels: 160 * scale) }
     }
 }
 

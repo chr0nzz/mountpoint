@@ -7,6 +7,7 @@ struct Track: Identifiable, Hashable, Sendable {
     var server: Server
     var location: Location
     var file: RemoteFile
+    var local: URL? = nil
     var id: String { location.serverId + "/" + location.share + "/" + location.path }
 }
 
@@ -42,6 +43,7 @@ final class MusicPlayer {
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var cover: RemoteFile?
     @ObservationIgnored private var folderName = ""
+    @ObservationIgnored private var localFiles: [String: URL] = [:]
     @ObservationIgnored private var artworkSource: UIImage?
     @ObservationIgnored private var nowArtwork: MPMediaItemArtwork?
 
@@ -68,9 +70,10 @@ final class MusicPlayer {
         setupRemote()
     }
 
-    func play(folder: Location, files: [RemoteFile], start: RemoteFile, server: Server) {
+    func play(folder: Location, files: [RemoteFile], start: RemoteFile, server: Server, local: [String: URL] = [:]) {
+        localFiles = local
         let songs = files.filter { $0.kind == .audio }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        queue = songs.map { Track(server: server, location: folder.with(path: $0.path), file: $0) }
+        queue = songs.map { Track(server: server, location: folder.with(path: $0.path), file: $0, local: local[$0.path]) }
         cover = MediaNames.cover(files)
         folderName = folder.name
         order = Array(queue.indices)
@@ -167,7 +170,7 @@ final class MusicPlayer {
             do {
                 try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
                 try AVAudioSession.sharedInstance().setActive(true)
-                let url = try await self.server.url(for: track.server, track.location)
+                let url = if let local = track.local { local } else { try await self.server.url(for: track.server, track.location) }
                 guard !Task.isCancelled else { return }
                 let item = AVPlayerItem(url: url)
                 self.statusObserver = item.observe(\.status) { [weak self] item, _ in
@@ -199,7 +202,7 @@ final class MusicPlayer {
             }
         }
         if (track.file.name as NSString).pathExtension.lowercased() == "flac",
-           let head = try? await smb.read(track.server, track.location, offset: 0, length: FlacTags.headLimit),
+           let head = try? await data(track.server, track.location, limit: FlacTags.headLimit, prefix: true),
            let tags = FlacTags.parse(head), current?.id == track.id {
             if let v = tags.title { title = v }
             if let v = tags.artist { artist = v }
@@ -211,17 +214,29 @@ final class MusicPlayer {
 
     private func loadLyrics(_ track: Track) async {
         let lrc = track.location.with(path: (track.location.parent?.path).map { $0.isEmpty ? Lyrics.sidecar(track.file.name) : $0 + "/" + Lyrics.sidecar(track.file.name) } ?? Lyrics.sidecar(track.file.name))
-        guard let data = try? await smb.data(track.server, lrc, limit: 512 * 1024), let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return }
+        guard let data = try? await self.data(track.server, lrc, limit: 512 * 1024), let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return }
         if current?.id == track.id { lyrics = Lyrics.parse(text) }
     }
 
     private func loadArtwork() {
         guard let cover, let track = current else { return }
         Task { [weak self] in
-            guard let self, let data = try? await self.smb.data(track.server, track.location.with(path: cover.path), limit: 30 * 1024 * 1024) else { return }
+            guard let self, let data = try? await self.data(track.server, track.location.with(path: cover.path), limit: 30 * 1024 * 1024) else { return }
             self.artwork = Thumbnails.downsample(data, pixels: 1200)
             self.updateNowPlaying()
         }
+    }
+
+    private func data(_ server: Server, _ location: Location, limit: Int64, prefix: Bool = false) async throws -> Data {
+        if let url = localFiles[location.path] { return try await Self.readLocal(url, limit: limit) }
+        if prefix { return try await smb.read(server, location, offset: 0, length: limit) }
+        return try await smb.data(server, location, limit: limit)
+    }
+
+    nonisolated static func readLocal(_ url: URL, limit: Int64) async throws -> Data {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        return try handle.read(upToCount: Int(limit)) ?? Data()
     }
 
     nonisolated private static func makeArtwork(_ image: UIImage) -> MPMediaItemArtwork {

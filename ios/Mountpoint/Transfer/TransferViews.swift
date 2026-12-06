@@ -204,37 +204,134 @@ struct TransfersView: View {
 
 struct OfflineFilesView: View {
     @Environment(AppModel.self) private var model
-    @State private var preview: URL?
-    @State private var shareItem: URL?
+    var folder: OfflineFolder? = nil
+    @State private var shareItems: [URL]?
+    @State private var selecting = false
+    @State private var picked = Set<String>()
+    @State private var confirm: [OfflineFile]?
+
+    private func count(_ files: [OfflineFile]) -> String {
+        "\(files.count) \(files.count == 1 ? "file" : "files") · \(Listing.size(files.reduce(0) { $0 + $1.size }))"
+    }
 
     var body: some View {
-        let files = model.transfers.offline
+        let all = model.transfers.offline
+        let nodes = folder.map { OfflineTree.children(all, in: $0) } ?? OfflineTree.top(all)
+        let chosen = nodes.filter { picked.contains($0.id) }.flatMap(\.files)
         Group {
-            if files.isEmpty {
+            if nodes.isEmpty {
                 ContentUnavailableView("No Offline Files", systemImage: "checkmark.circle", description: Text("Choose Keep Offline on a file or folder to have it here without a connection."))
             } else {
-                List {
-                    ForEach(files) { f in
-                        Button { preview = URL(fileURLWithPath: f.localPath) } label: {
-                            FileRow(
-                                file: RemoteFile(name: f.name, path: f.path, isDirectory: false, size: f.size, modified: f.modified, hidden: false),
-                                subtitle: ([model.server(f.serverId)?.name ?? ""] + f.location.crumbs.dropLast()).filter { !$0.isEmpty }.joined(separator: " › ") + " · " + Listing.size(f.size)
-                            )
-                        }
+                List(nodes) { node in
+                    row(node)
                         .contextMenu {
-                            Button("Share", systemImage: "square.and.arrow.up") { shareItem = URL(fileURLWithPath: f.localPath) }
-                            Button("Remove from iPhone", systemImage: "trash", role: .destructive) { model.transfers.removeOffline(f) }
+                            Button("Share", systemImage: "square.and.arrow.up") { shareItems = urls(node.files) }
+                            Button("Remove from iPhone", systemImage: "trash", role: .destructive) { confirm = node.files }
                         }
-                        .swipeActions { Button("Remove", systemImage: "trash", role: .destructive) { model.transfers.removeOffline(f) } }
+                        .swipeActions { Button("Remove", systemImage: "trash", role: .destructive) { confirm = node.files } }
+                }
+            }
+        }
+        .navigationTitle(selecting ? (picked.isEmpty ? "Select Items" : "\(picked.count) Selected") : (folder?.name ?? "Offline Files"))
+        .navigationSubtitle(count(selecting ? chosen : nodes.flatMap(\.files)))
+        .toolbar {
+            if selecting {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(picked.count == nodes.count ? "None" : "All") {
+                        picked = picked.count == nodes.count ? [] : Set(nodes.map(\.id))
+                    }
+                }
+            }
+            if !nodes.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(selecting ? "Done" : "Select") {
+                        selecting.toggle()
+                        picked = []
                     }
                 }
             }
         }
-        .navigationTitle("Offline Files")
-        .navigationSubtitle("\(files.count) \(files.count == 1 ? "file" : "files") · \(Listing.size(files.reduce(0) { $0 + $1.size }))")
-        .quickLookPreview($preview)
-        .sheet(item: $shareItem) { url in ActivitySheet(items: [url]) { shareItem = nil }.presentationDetents([.medium]) }
+        .safeAreaInset(edge: .bottom) {
+            if selecting {
+                GlassEffectContainer {
+                    HStack(spacing: 4) {
+                        Button("Share", systemImage: "square.and.arrow.up") { shareItems = urls(chosen) }
+                            .accessibilityIdentifier("offline-share")
+                        Button("Remove from iPhone", systemImage: "trash") { confirm = chosen }
+                            .accessibilityIdentifier("offline-remove")
+                    }
+                    .labelStyle(.iconOnly).font(.title3).frame(height: 48).padding(.horizontal, 20)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                }
+                .disabled(chosen.isEmpty)
+                .padding(.bottom, 8)
+            }
+        }
+        .animation(.default, value: selecting)
+        .confirmationDialog("Remove from iPhone?", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible) {
+            Button("Remove", role: .destructive) {
+                model.transfers.removeOffline(confirm ?? [])
+                confirm = nil
+                selecting = false
+                picked = []
+            }
+        } message: {
+            Text("\(count(confirm ?? [])). The files stay on the server.")
+        }
+        .sheet(item: Binding(get: { shareItems.map { ShareBundle(urls: $0) } }, set: { if $0 == nil { shareItems = nil } })) { bundle in
+            ActivitySheet(items: bundle.urls) { shareItems = nil }.presentationDetents([.medium])
+        }
     }
+
+    @ViewBuilder
+    private func row(_ node: OfflineNode) -> some View {
+        let on = picked.contains(node.id)
+        let label = HStack {
+            if selecting {
+                Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+            }
+            FileRow(file: remote(node), subtitle: subtitle(node))
+        }
+        if selecting {
+            Button { if on { picked.remove(node.id) } else { picked.insert(node.id) } } label: { label }
+        } else {
+            switch node {
+            case let .folder(f, _):
+                NavigationLink { OfflineFilesView(folder: f) } label: { label }
+            case let .file(f):
+                Button { model.openOffline(f) } label: { label }
+            }
+        }
+    }
+
+    private func remote(_ node: OfflineNode) -> RemoteFile {
+        switch node {
+        case let .folder(f, files): RemoteFile(name: f.name, path: f.path, isDirectory: true, size: node.size, modified: files.map(\.modified).max() ?? .now, hidden: false)
+        case let .file(f): RemoteFile(name: f.name, path: f.path, isDirectory: false, size: f.size, modified: f.modified, hidden: false)
+        }
+    }
+
+    private func subtitle(_ node: OfflineNode) -> String {
+        let detail = node.isFolder ? count(node.files) : Listing.size(node.size)
+        guard folder == nil else { return detail }
+        let first = node.files[0]
+        let crumbs: [String] = switch node {
+        case let .folder(f, _): [f.share] + f.path.split(separator: "/").dropLast().map(String.init)
+        case let .file(f): Array(f.location.crumbs.dropLast())
+        }
+        return ([model.server(first.serverId)?.name ?? ""] + crumbs).filter { !$0.isEmpty }.joined(separator: " › ") + " · " + detail
+    }
+
+    private func urls(_ files: [OfflineFile]) -> [URL] {
+        files.map { URL(fileURLWithPath: $0.localPath) }.filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+}
+
+struct ShareBundle: Identifiable {
+    var urls: [URL]
+    var id: String { urls.map(\.path).joined(separator: "|") }
 }
 
 extension URL: @retroactive Identifiable {

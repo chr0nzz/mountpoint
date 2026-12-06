@@ -169,6 +169,25 @@ final class AppModel {
         }
     }
 
+    func openOffline(_ file: OfflineFile) {
+        let url = URL(fileURLWithPath: file.localPath)
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let siblings = OfflineTree.siblings(transfers.offline, of: file).filter { FileManager.default.fileExists(atPath: $0.localPath) }
+        let remote = siblings.map { RemoteFile(name: $0.name, path: $0.path, isDirectory: false, size: $0.size, modified: $0.modified, hidden: false) }
+        let local = Dictionary(siblings.map { ($0.path, URL(fileURLWithPath: $0.localPath)) }, uniquingKeysWith: { a, _ in a })
+        let server = self.server(file.serverId) ?? Server(id: file.serverId, name: "", host: "")
+        let me = RemoteFile(name: file.name, path: file.path, isDirectory: false, size: file.size, modified: file.modified, hidden: false)
+        switch me.kind {
+        case .image, .video:
+            opened = OpenRequest(server: server, location: file.location, file: me, siblings: remote, local: local)
+        case .audio:
+            music.play(folder: file.location.parent ?? file.location.with(path: ""), files: remote, start: me, server: server, local: local)
+            showMusic = true
+        default:
+            quickLook = url
+        }
+    }
+
     private func preview(_ server: Server, _ location: Location, _ file: RemoteFile) {
         preparing = file.name
         Task {

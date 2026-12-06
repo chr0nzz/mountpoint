@@ -155,9 +155,25 @@ final class TransferManager {
     }
 
     func removeOffline(_ file: OfflineFile) {
-        let url = URL(fileURLWithPath: file.localPath)
-        if url.standardizedFileURL.path.hasPrefix(offlineRoot.standardizedFileURL.path) { try? FileManager.default.removeItem(at: url) }
+        let rootPath = offlineRoot.standardizedFileURL.path
+        let url = URL(fileURLWithPath: file.localPath).standardizedFileURL
+        if url.path.hasPrefix(rootPath + "/") {
+            try? FileManager.default.removeItem(at: url)
+            var dir = url.deletingLastPathComponent()
+            while dir.path.hasPrefix(rootPath + "/"), (try? FileManager.default.contentsOfDirectory(atPath: dir.path))?.isEmpty == true {
+                try? FileManager.default.removeItem(at: dir)
+                dir = dir.deletingLastPathComponent()
+            }
+        }
         _ = try? db.write { try OfflineFile.deleteOne($0, key: file.id) }
+    }
+
+    func removeOffline(_ files: [OfflineFile]) {
+        files.forEach { removeOffline($0) }
+    }
+
+    func removeOffline(path: String, in location: Location) {
+        offline.filter { $0.serverId == location.serverId && $0.share == location.share && $0.path == path }.forEach { removeOffline($0) }
     }
 
     func clearTemp() {
@@ -344,6 +360,8 @@ final class TransferManager {
             row.modified = p.file.modified
             row.localPath = dest.path
             row.savedAt = .now
+            let picked = p.pick.location.path
+            if let r = row.root, r.isEmpty || picked == r || picked.hasPrefix(r + "/") {} else { row.root = picked }
             try row.save(db)
         }
     }

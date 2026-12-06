@@ -231,6 +231,7 @@ struct OfflineFile: Codable, Hashable, Identifiable, Sendable, FetchableRecord, 
     var modified: Date
     var localPath: String
     var savedAt: Date = .now
+    var root: String? = nil
 
     var location: Location { Location(serverId: serverId, share: share, path: path) }
 
