@@ -134,10 +134,14 @@ actor SMBService {
     }
 
     func shares(_ server: Server) async throws -> [ShareEntry] {
-        let (list, address, _) = try await attempt(server, secret: secrets.get(server.id)) { m in
+        try await shares(server, secret: secrets.get(server.id))
+    }
+
+    func shares(_ server: Server, secret: String?) async throws -> [ShareEntry] {
+        let (list, address, _) = try await attempt(server, secret: secret) { m in
             try await m.listShares()
         }
-        preferred[server.id] = address
+        if !server.id.isEmpty { preferred[server.id] = address }
         return list
             .filter { !$0.name.hasSuffix("$") }
             .map { ShareEntry(name: $0.name, remark: $0.comment) }

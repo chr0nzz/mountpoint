@@ -138,6 +138,11 @@ final class AppModel {
         Task { await smb.forget(id) }
     }
 
+    func shares(_ server: Server, password: String?) async -> Result<[ShareEntry], SMBError> {
+        let secret = password ?? (server.id.isEmpty ? nil : secrets.get(server.id))
+        do { return .success(try await smb.shares(server, secret: secret)) } catch { return .failure(SMBError.describe(error)) }
+    }
+
     func shares(_ server: Server) async -> Result<[ShareEntry], SMBError> {
         do { return .success(try await smb.shares(server)) } catch { return .failure(SMBError.describe(error)) }
     }
