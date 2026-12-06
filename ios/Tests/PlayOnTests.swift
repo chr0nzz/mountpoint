@@ -135,5 +135,17 @@ struct PlayOnTests {
         #expect((vr as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type")?.hasPrefix("text/vtt") == true)
         #expect(String(decoding: body, as: UTF8.self).hasPrefix("WEBVTT\n\n1\n00:00:00.500 --> 00:00:02.000"))
         #expect(media.location(for: url.absoluteString)?.path == "Movies/Clip.mp4")
+        let png = Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3])
+        let cover = try #require(try await media.lanURL(image: png))
+        #expect(cover.lastPathComponent == "cover")
+        let (art, ar) = try await URLSession.shared.data(from: cover)
+        #expect((ar as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") == "image/png")
+        #expect(art == png)
+    }
+
+    @Test func detectsImageTypes() {
+        #expect(MediaServer.imageType(Data([0x89, 0x50, 0x4E, 0x47, 0])) == "image/png")
+        #expect(MediaServer.imageType(Data("RIFF0000WEBPVP8 ".utf8)) == "image/webp")
+        #expect(MediaServer.imageType(Data([0xFF, 0xD8, 0xFF, 0])) == "image/jpeg")
     }
 }

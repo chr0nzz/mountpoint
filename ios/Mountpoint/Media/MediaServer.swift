@@ -62,6 +62,7 @@ final class MediaServer: @unchecked Sendable {
     private var lanListener: NWListener?
     private var routes: [String: Route] = [:]
     private var reverse: [String: Location] = [:]
+    private var images: [(id: String, data: Data)] = []
     private let token: String
     private(set) var port: UInt16 = 0
     private(set) var lanPort: UInt16 = 0
@@ -70,6 +71,7 @@ final class MediaServer: @unchecked Sendable {
 
     static let chunk: Int64 = 512 * 1024
     static let maxSubtitle: Int64 = 4 * 1024 * 1024
+    static let maxImages = 4
 
     init(smb: SMBService) {
         self.smb = smb
@@ -141,6 +143,7 @@ final class MediaServer: @unchecked Sendable {
             lanListener?.cancel()
             lanListener = nil
             lanPort = 0
+            images.removeAll()
         }
     }
 
@@ -168,7 +171,30 @@ final class MediaServer: @unchecked Sendable {
         return url
     }
 
+    func lanURL(image: Data) async throws -> URL? {
+        guard try await startLAN() else { return nil }
+        let id = UUID().uuidString
+        let (host, p) = lock.withLock {
+            images.append((id, image))
+            if images.count > Self.maxImages { images.removeFirst(images.count - Self.maxImages) }
+            return (lanHost ?? "", lanPort)
+        }
+        return URL(string: "http://\(host):\(p)/\(token)/\(id)/cover")
+    }
+
     func location(for url: String) -> Location? { lock.withLock { reverse[url] } }
+
+    private func image(_ path: String) -> Data? {
+        let parts = path.split(separator: "?").first.map { $0.split(separator: "/").map(String.init) } ?? []
+        guard parts.count >= 2, parts[0] == token else { return nil }
+        return lock.withLock { images.first { $0.id == parts[1] }?.data }
+    }
+
+    static func imageType(_ data: Data) -> String {
+        if data.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return "image/png" }
+        if data.count > 11, data[data.startIndex + 8 ..< data.startIndex + 12].elementsEqual("WEBP".utf8) { return "image/webp" }
+        return "image/jpeg"
+    }
 
     private func route(_ path: String) -> Route? {
         let parts = path.split(separator: "?").first.map { $0.split(separator: "/").map(String.init) } ?? []
@@ -242,6 +268,12 @@ final class MediaServer: @unchecked Sendable {
 
     private func respond(_ c: NWConnection, _ request: HTTPRequest?) async {
         guard let request, request.method == "GET" || request.method == "HEAD" else { return await status(c, 405, "Method Not Allowed") }
+        if let image = image(request.path) {
+            let head = "HTTP/1.1 200 OK\r\nContent-Type: \(Self.imageType(image))\r\nContent-Length: \(image.count)\r\n\(Self.common)"
+            guard await send(c, Data(head.utf8)), request.method == "GET" else { return c.cancel() }
+            _ = await send(c, image)
+            return c.cancel()
+        }
         guard let route = route(request.path) else { return await status(c, 404, "Not Found") }
         let server = route.server, location = route.location
         if route.vtt {

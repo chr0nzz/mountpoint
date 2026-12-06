@@ -182,7 +182,11 @@ final class MusicPlayer {
     private func remoteMedia(_ t: Track) async -> RemoteMedia? {
         guard t.local == nil, let url = try? await server.lanURL(for: t.server, t.location) else { return nil }
         var art: URL?
-        if let cover { art = try? await server.lanURL(for: t.server, t.location.with(path: cover.path)) }
+        if let cover {
+            art = try? await server.lanURL(for: t.server, t.location.with(path: cover.path))
+        } else if current?.id == t.id, let data = artwork?.jpegData(compressionQuality: 0.85) {
+            art = try? await server.lanURL(image: data)
+        }
         var subs: [(url: URL, language: String, name: String)] = []
         if t.file.kind == .video {
             let base = (t.file.name as NSString).deletingPathExtension
@@ -267,7 +271,9 @@ final class MusicPlayer {
                 try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
                 try AVAudioSession.sharedInstance().setActive(true)
                 if let remote = self.remote {
-                    await self.loadTags(track)
+                    if track.local == nil, let url = try? await self.server.url(for: track.server, track.location) {
+                        await self.loadMetadata(AVURLAsset(url: url), for: track)
+                    }
                     guard let media = await self.remoteMedia(track), !Task.isCancelled else {
                         if !Task.isCancelled { self.error = track.local != nil ? "Files kept offline play on this iPhone only" : "Connect to Wi-Fi to play on speakers and TVs" }
                         return
