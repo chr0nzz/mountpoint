@@ -68,13 +68,19 @@ class WidgetSync(private val app: MountpointApp, private val scope: CoroutineSco
             upNext = next,
             artVersion = last?.artVersion ?: 0,
         )
+        val previous = last
+        if (previous != null && same(previous, state)) return
         withContext(Dispatchers.IO) {
-            val key = "${item?.mediaId}|${md.artworkUri}|${md.artworkData?.size}"
+            val key = "${item?.mediaId}|${md.artworkUri}|${md.artworkData != null}"
             var version = state.artVersion
+            val sameItem = artKey?.substringBefore('|') == item?.mediaId.toString()
             if (key != artKey) {
-                WidgetStore.saveArt(app, loadArt(item, md.artworkData, md.artworkUri?.toString())?.let { WidgetArt.square(it) })
+                val art = loadArt(item, md.artworkData, md.artworkUri?.toString())?.let { WidgetArt.square(it) }
+                if (art != null || !sameItem) {
+                    WidgetStore.saveArt(app, art)
+                    version = System.currentTimeMillis()
+                }
                 artKey = key
-                version = System.currentTimeMillis()
             }
             val final = state.copy(artVersion = version)
             WidgetStore.write(app, final)
@@ -92,6 +98,13 @@ class WidgetSync(private val app: MountpointApp, private val scope: CoroutineSco
             (result as? SuccessResult)?.image?.toBitmap()
         }.getOrNull()
         else -> null
+    }
+
+    private fun same(a: WidgetState, b: WidgetState): Boolean {
+        if (a.copy(positionMs = 0, updatedAt = 0, artVersion = 0) != b.copy(positionMs = 0, updatedAt = 0, artVersion = 0)) return false
+        if (!b.playing) return a.positionMs == b.positionMs
+        val expected = a.positionMs + (b.updatedAt - a.updatedAt)
+        return kotlin.math.abs(expected - b.positionMs) < 4000
     }
 
     companion object {
