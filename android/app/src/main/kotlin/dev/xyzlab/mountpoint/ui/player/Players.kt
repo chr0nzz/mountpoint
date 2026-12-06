@@ -317,6 +317,7 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit) {
     val activeOutput by playOn.active.collectAsState()
     val outputs by playOn.outputs.collectAsState()
     LaunchedEffect(state.item?.mediaId) { vm.loadLyrics(state.item?.mediaId) }
+    LaunchedEffect(Unit) { vm.playOnRequest.collect { if (it) { playOnOpen = true; vm.playOnRequest.value = false } } }
     if (playOnOpen) {
         PlayOnSheet(
             playOn = playOn,

@@ -127,6 +127,127 @@
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true"
             android:theme="@style/Theme.Mountpoint" />
+        <receiver
+            android:name=".widget.CoverReceiver"
+            android:exported="true"
+            android:label="@string/widget_cover">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_cover" />
+        </receiver>
+        <receiver
+            android:name=".widget.CoverWideReceiver"
+            android:exported="true"
+            android:label="@string/widget_cover_wide">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_cover_wide" />
+        </receiver>
+        <receiver
+            android:name=".widget.TurntableReceiver"
+            android:exported="true"
+            android:label="@string/widget_turntable">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_turntable" />
+        </receiver>
+        <receiver
+            android:name=".widget.SleeveReceiver"
+            android:exported="true"
+            android:label="@string/widget_sleeve">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_sleeve" />
+        </receiver>
+        <receiver
+            android:name=".widget.CassetteReceiver"
+            android:exported="true"
+            android:label="@string/widget_cassette">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_cassette" />
+        </receiver>
+        <receiver
+            android:name=".widget.WheelReceiver"
+            android:exported="true"
+            android:label="@string/widget_wheel">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_wheel" />
+        </receiver>
+        <receiver
+            android:name=".widget.BigTypeReceiver"
+            android:exported="true"
+            android:label="@string/widget_big_type">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_big_type" />
+        </receiver>
+        <receiver
+            android:name=".widget.LyricsReceiver"
+            android:exported="true"
+            android:label="@string/widget_lyrics">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lyrics" />
+        </receiver>
+        <receiver
+            android:name=".widget.PlayOnReceiver"
+            android:exported="true"
+            android:label="@string/widget_play_on">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_play_on" />
+        </receiver>
+        <receiver
+            android:name=".widget.LargeReceiver"
+            android:exported="true"
+            android:label="@string/widget_large">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_large" />
+        </receiver>
+        <receiver
+            android:name=".widget.PillReceiver"
+            android:exported="true"
+            android:label="@string/widget_pill">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_pill" />
+        </receiver>
         <service
             android:name=".media.PlaybackService"
             android:exported="true"

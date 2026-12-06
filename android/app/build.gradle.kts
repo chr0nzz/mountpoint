@@ -104,6 +104,8 @@ dependencies {
     implementation(libs.media3.cast)
     implementation(libs.cast.framework)
     implementation(libs.mediarouter)
+    implementation(libs.glance.appwidget)
+    implementation(libs.glance.material3)
     implementation(libs.compose.adaptive)
     implementation(libs.compose.adaptive.layout)
     implementation(libs.compose.adaptive.navigation)

@@ -90,6 +90,18 @@ fun Location.route() = FolderRoute(serverId, share, path)
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
 
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOpen(intent)
+    }
+
+    private fun handleOpen(intent: android.content.Intent?) {
+        val what = intent?.getStringExtra(dev.xyzlab.mountpoint.widget.WidgetOpen.EXTRA) ?: return
+        intent.removeExtra(dev.xyzlab.mountpoint.widget.WidgetOpen.EXTRA)
+        vm.opening.value = what
+    }
+
     override fun onStop() {
         super.onStop()
         vm.syncIcon()
@@ -99,6 +111,7 @@ class MainActivity : ComponentActivity() {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         splash.setKeepOnScreenCondition { vm.settings.value == null }
+        handleOpen(intent)
         enableEdgeToEdge()
         setContent {
             val settings by vm.settings.collectAsState()
@@ -126,6 +139,14 @@ fun App(vm: AppViewModel) {
     val fullScreen = dest?.hasRoute(MusicRoute::class) == true || dest?.hasRoute(PhotoRoute::class) == true || dest?.hasRoute(OfflinePhotoRoute::class) == true
     val showBar = dest?.hasRoute(AddServerRoute::class) != true && dest?.hasRoute(CopyRoute::class) != true && !fullScreen
     val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) {
+        vm.opening.collect { what ->
+            if (what == null) return@collect
+            vm.opening.value = null
+            if (what == dev.xyzlab.mountpoint.widget.WidgetOpen.PLAY_ON) vm.playOnRequest.value = true
+            if (nav.currentDestination?.hasRoute(MusicRoute::class) != true) nav.navigate(MusicRoute)
+        }
+    }
     LaunchedEffect(Unit) {
         vm.shares.collect { ready ->
             val send = if (ready.uris.size == 1) {

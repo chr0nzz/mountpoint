@@ -67,6 +67,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val music = Music(app, viewModelScope)
     val playOn get() = mp.playOn
+    val opening = MutableStateFlow<String?>(null)
+    val playOnRequest = MutableStateFlow(false)
     private val _lyrics = MutableStateFlow<List<LyricLine>>(emptyList())
     val lyrics: StateFlow<List<LyricLine>> = _lyrics.asStateFlow()
     private var lyricsFor: String? = null

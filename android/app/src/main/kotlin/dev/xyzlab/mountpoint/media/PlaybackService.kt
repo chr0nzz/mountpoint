@@ -19,6 +19,7 @@ import dev.xyzlab.mountpoint.MountpointApp
 import dev.xyzlab.mountpoint.playon.CastConverter
 import dev.xyzlab.mountpoint.playon.Renderer
 import dev.xyzlab.mountpoint.playon.UpnpPlayer
+import dev.xyzlab.mountpoint.widget.WidgetSync
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -30,6 +31,12 @@ class PlaybackService : MediaSessionService() {
     private var upnp: UpnpPlayer? = null
     private val scope = MainScope()
     private val app get() = application as MountpointApp
+    private val widgets by lazy { WidgetSync(app, scope) }
+    private val widgetListener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            session?.player?.let { widgets.onPlayer(it) }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -45,6 +52,7 @@ class PlaybackService : MediaSessionService() {
             .setRemotePlayer(RemoteCastPlayer.Builder(this).setMediaItemConverter(CastConverter(app.playOn)).build())
             .build()
         cast = player
+        player.addListener(widgetListener)
         player.addListener(object : Player.Listener {
             override fun onDeviceInfoChanged(deviceInfo: DeviceInfo) {
                 if (deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE) handoff(player) else if (upnp == null) app.playOn.lan.stop()
@@ -58,6 +66,8 @@ class PlaybackService : MediaSessionService() {
             .apply { if (open != null) setSessionActivity(open) }
             .build()
         scope.launch { app.playOn.upnp.collect { route(it) } }
+        scope.launch { app.playOn.active.collect { session?.player?.let { widgets.onPlayer(it) } } }
+        scope.launch { app.settings.settings.collect { session?.player?.let { widgets.onPlayer(it) } } }
         if (player.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE) handoff(player)
     }
 
@@ -69,6 +79,7 @@ class PlaybackService : MediaSessionService() {
         val from = s.player
         val to: Player = if (renderer == null) castPlayer else UpnpPlayer(mainLooper, renderer) { app.playOn.prepare(it) }
         move(from, to)
+        to.addListener(widgetListener)
         s.player = to
         upnp = to as? UpnpPlayer
         if (current != null) current.release() else from.stop()
@@ -104,6 +115,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        widgets.clear()
         scope.cancel()
         upnp?.release()
         upnp = null

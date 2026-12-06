@@ -2,6 +2,7 @@ package dev.xyzlab.mountpoint
 
 import android.app.Application
 import coil3.ImageLoader
+import kotlinx.coroutines.launch
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.memory.MemoryCache
@@ -30,6 +31,7 @@ class MountpointApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         transfers.clearShareCache()
         playOn.initialize()
+        appScope.launch(kotlinx.coroutines.Dispatchers.IO) { dev.xyzlab.mountpoint.widget.WidgetPreviews.publish(this@MountpointApp) }
     }
 
     override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(context)
