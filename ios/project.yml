@@ -12,6 +12,9 @@ packages:
   GRDB:
     url: https://github.com/groue/GRDB.swift
     exactVersion: 7.12.1
+  GoogleCast:
+    url: https://github.com/googlecast/google-cast-ios-sdk
+    exactVersion: 4.8.6
 settings:
   base:
     DEVELOPMENT_TEAM: 8QCK35QCDX
@@ -44,7 +47,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         LSApplicationCategoryType: public.app-category.utilities
         NSLocalNetworkUsageDescription: Mountpoint connects to file servers and speakers on your network.
-        NSBonjourServices: [_smb._tcp]
+        NSBonjourServices: [_smb._tcp, _googlecast._tcp, _CC1AD845._googlecast._tcp, _sonos._tcp]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSPhotoLibraryAddUsageDescription: Mountpoint saves the photos and videos you choose to your library.
@@ -70,6 +73,8 @@ targets:
         embed: true
       - package: AMSMB2
       - package: GRDB
+      - package: GoogleCast
+        product: GoogleCastDynamic
   MountpointWidgets:
     type: app-extension
     platform: iOS

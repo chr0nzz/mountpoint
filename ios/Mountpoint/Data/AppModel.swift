@@ -25,6 +25,7 @@ final class AppModel {
     let transfers: TransferManager
     let media: MediaServer
     let music: MusicPlayer
+    let playOn: PlayOn
     var opened: OpenRequest?
     var showMusic = false
     var quickLook: URL?
@@ -48,6 +49,8 @@ final class AppModel {
         self.transfers = TransferManager(smb: smb, db: db)
         self.media = MediaServer(smb: smb)
         self.music = MusicPlayer(smb: smb, server: media)
+        self.playOn = PlayOn()
+        playOn.attach = { [weak music] in music?.attach($0) }
         observe()
     }
 

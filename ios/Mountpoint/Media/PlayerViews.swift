@@ -53,6 +53,8 @@ final class VideoSession {
     var duration: TimeInterval = 0
     var playing = false
     @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var external: NSKeyValueObservation?
+    @ObservationIgnored private var onLAN = false
     @ObservationIgnored private let request: OpenRequest
     @ObservationIgnored private let model: AppModel
 
@@ -81,14 +83,31 @@ final class VideoSession {
                 if resume > 0 { p.time = VLCTime(int: Int32(resume * 1000)) }
             } else {
                 let p = AVPlayer(url: url)
+                p.allowsExternalPlayback = true
                 engine = .av(p)
                 if resume > 0 { await p.seek(to: CMTime(seconds: resume, preferredTimescale: 600)) }
                 p.play()
+                if request.local.isEmpty {
+                    external = p.observe(\.isExternalPlaybackActive) { [weak self] player, _ in
+                        guard player.isExternalPlaybackActive else { return }
+                        Task { @MainActor in await self?.useLAN(player) }
+                    }
+                }
             }
             timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         } catch {
             self.error = "Can't play this file"
         }
+    }
+
+    private func useLAN(_ p: AVPlayer) async {
+        guard !onLAN, let url = try? await model.media.lanURL(for: request.server, request.location) else { return }
+        onLAN = true
+        let at = p.currentTime()
+        let playing = p.timeControlStatus != .paused
+        p.replaceCurrentItem(with: AVPlayerItem(url: url))
+        await p.seek(to: at)
+        if playing { p.play() }
     }
 
     private func subtitleFiles() async -> [URL] {
@@ -147,6 +166,7 @@ final class VideoSession {
 
     func stop() {
         timer?.invalidate()
+        external = nil
         let key = Resume.key(request.location)
         let position = elapsed, length = duration
         Task { [model] in
@@ -174,6 +194,7 @@ struct VideoPlayerView: View {
     @State private var session: VideoSession?
     @State private var chrome = true
     @State private var scrub: Double?
+    @State private var playOnOpen = false
 
     var body: some View {
         ZStack {
@@ -198,6 +219,11 @@ struct VideoPlayerView: View {
                         .labelStyle(.iconOnly).font(.title3).padding(12)
                         .glassEffect(.regular.interactive(), in: .circle)
                     Spacer()
+                    if !request.isLocal {
+                        Button("Play On", systemImage: "airplay.video") { playOnOpen = true }
+                            .labelStyle(.iconOnly).font(.title3).padding(12)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                    }
                 }
                 .padding()
                 Spacer()
@@ -212,12 +238,30 @@ struct VideoPlayerView: View {
             await s.start()
         }
         .onDisappear { session?.stop() }
+        .sheet(isPresented: $playOnOpen) { PlayOnSheet(subtitle: request.file.name) { send(to: $0) } }
     }
 
     private var isAV: Bool { if case .av = session?.engine { true } else { false } }
 
     private func close() {
         dismiss()
+    }
+
+    private func send(to output: Output) {
+        playOnOpen = false
+        guard output.kind != .phone else { return }
+        let start = session?.elapsed ?? 0
+        session?.stop()
+        let request = request
+        let model = model
+        dismiss()
+        model.playOn.select(output.id) {
+            model.music.playVideo(request, at: start)
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(500))
+                model.showMusic = true
+            }
+        }
     }
 
     @ViewBuilder
@@ -452,6 +496,7 @@ struct MusicView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var panel = 0
+    @State private var playOnOpen = false
     @State private var scrub: Double?
 
     var body: some View {
@@ -519,7 +564,8 @@ struct MusicView: View {
                         Spacer()
                         Button("Lyrics", systemImage: "quote.bubble") { panel = panel == 1 ? 0 : 1 }.foregroundStyle(panel == 1 ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
                         Spacer()
-                        AirPlayButton().frame(width: 30, height: 30)
+                        Button("Play On", systemImage: model.playOn.isRemote ? "airplay.audio.circle.fill" : "airplay.audio") { playOnOpen = true }
+                            .foregroundStyle(model.playOn.isRemote ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
                         Spacer()
                         Button("Queue", systemImage: "list.bullet") { panel = panel == 2 ? 0 : 2 }.foregroundStyle(panel == 2 ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
                         Spacer()
@@ -529,7 +575,7 @@ struct MusicView: View {
                     .padding(.horizontal, 22).frame(height: 50)
                     .glassEffect(.regular.interactive(), in: .capsule)
                 }
-                Text("Playing from \(m.album)").font(.caption).foregroundStyle(.white.opacity(0.5)).frame(maxWidth: .infinity)
+                Text(model.playOn.activeName.map { "Playing on \($0)" } ?? "Playing from \(m.album)").font(.caption).foregroundStyle(.white.opacity(0.5)).frame(maxWidth: .infinity)
             }
             .padding(.horizontal, 24).padding(.bottom, 12)
         }
@@ -543,6 +589,7 @@ struct MusicView: View {
             .ignoresSafeArea()
         }
         .preferredColorScheme(.dark)
+        .sheet(isPresented: $playOnOpen) { PlayOnSheet(subtitle: [m.title, m.artist].filter { !$0.isEmpty }.joined(separator: " · ")) }
     }
 }
 

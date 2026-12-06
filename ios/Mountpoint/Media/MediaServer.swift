@@ -50,15 +50,26 @@ struct HTTPRequest: Equatable, Sendable {
 }
 
 final class MediaServer: @unchecked Sendable {
+    private struct Route {
+        var server: Server
+        var location: Location
+        var vtt: Bool
+    }
+
     private let smb: SMBService
     private let queue = DispatchQueue(label: "dev.xyzlab.mountpoint.media-server")
     private var listener: NWListener?
-    private var routes: [String: (Server, Location)] = [:]
+    private var lanListener: NWListener?
+    private var routes: [String: Route] = [:]
+    private var reverse: [String: Location] = [:]
     private let token: String
     private(set) var port: UInt16 = 0
+    private(set) var lanPort: UInt16 = 0
+    private var lanHost: String?
     private let lock = NSLock()
 
     static let chunk: Int64 = 512 * 1024
+    static let maxSubtitle: Int64 = 4 * 1024 * 1024
 
     init(smb: SMBService) {
         self.smb = smb
@@ -67,19 +78,17 @@ final class MediaServer: @unchecked Sendable {
         token = bytes.map { String(format: "%02x", $0) }.joined()
     }
 
-    func start() async throws {
-        if lock.withLock({ listener != nil && port != 0 }) { return }
+    private func listen(on host: NWEndpoint.Host) async throws -> NWListener {
         let params = NWParameters.tcp
-        params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
+        params.requiredLocalEndpoint = .hostPort(host: host, port: .any)
         params.allowLocalEndpointReuse = true
         let l = try NWListener(using: params)
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
             let resumed = OSAllocatedUnfairLock(initialState: false)
-            l.stateUpdateHandler = { [weak self] state in
+            l.stateUpdateHandler = { state in
                 switch state {
                 case .ready:
                     guard resumed.withLock({ let was = $0; $0 = true; return !was }) else { return }
-                    self?.lock.withLock { self?.port = l.port?.rawValue ?? 0 }
                     cont.resume()
                 case let .failed(error):
                     guard resumed.withLock({ let was = $0; $0 = true; return !was }) else { return }
@@ -89,8 +98,29 @@ final class MediaServer: @unchecked Sendable {
             }
             l.newConnectionHandler = { [weak self] c in self?.accept(c) }
             l.start(queue: queue)
-            lock.withLock { listener = l }
         }
+        return l
+    }
+
+    func start() async throws {
+        if lock.withLock({ listener != nil && port != 0 }) { return }
+        let l = try await listen(on: .ipv4(.loopback))
+        lock.withLock {
+            listener = l
+            port = l.port?.rawValue ?? 0
+        }
+    }
+
+    func startLAN() async throws -> Bool {
+        if lock.withLock({ lanListener != nil && lanPort != 0 }) { return true }
+        guard let ip = Self.wifiAddress(), let v4 = IPv4Address(ip) else { return false }
+        let l = try await listen(on: .ipv4(v4))
+        lock.withLock {
+            lanListener = l
+            lanPort = l.port?.rawValue ?? 0
+            lanHost = ip
+        }
+        return true
     }
 
     func stop() {
@@ -98,26 +128,80 @@ final class MediaServer: @unchecked Sendable {
             listener?.cancel()
             listener = nil
             port = 0
+            lanListener?.cancel()
+            lanListener = nil
+            lanPort = 0
             routes = [:]
+            reverse = [:]
         }
+    }
+
+    func stopLAN() {
+        lock.withLock {
+            lanListener?.cancel()
+            lanListener = nil
+            lanPort = 0
+        }
+    }
+
+    private func register(_ server: Server, _ location: Location, vtt: Bool) -> (String, String) {
+        let id = UUID().uuidString
+        var name = location.name
+        if vtt { name = (name as NSString).deletingPathExtension + ".vtt" }
+        let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? "file"
+        lock.withLock { routes[id] = Route(server: server, location: location, vtt: vtt) }
+        return (id, encoded)
     }
 
     func url(for server: Server, _ location: Location) async throws -> URL {
         try await start()
-        let id = UUID().uuidString
-        let name = location.name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? "file"
-        let port = lock.withLock {
-            routes[id] = (server, location)
-            return self.port
-        }
-        return URL(string: "http://127.0.0.1:\(port)/\(token)/\(id)/\(name)")!
+        let (id, name) = register(server, location, vtt: false)
+        return URL(string: "http://127.0.0.1:\(lock.withLock { port })/\(token)/\(id)/\(name)")!
     }
 
-    private func route(_ path: String) -> (Server, Location)? {
-        let parts = path.split(separator: "/").map(String.init)
+    func lanURL(for server: Server, _ location: Location, vtt: Bool = false) async throws -> URL? {
+        guard try await startLAN() else { return nil }
+        let (id, name) = register(server, location, vtt: vtt)
+        let (host, p) = lock.withLock { (lanHost ?? "", lanPort) }
+        guard let url = URL(string: "http://\(host):\(p)/\(token)/\(id)/\(name)") else { return nil }
+        lock.withLock { reverse[url.absoluteString] = location }
+        return url
+    }
+
+    func location(for url: String) -> Location? { lock.withLock { reverse[url] } }
+
+    private func route(_ path: String) -> Route? {
+        let parts = path.split(separator: "?").first.map { $0.split(separator: "/").map(String.init) } ?? []
         guard parts.count >= 2, parts[0] == token else { return nil }
         return lock.withLock { routes[parts[1]] }
     }
+
+    static func wifiAddress() -> String? {
+        var head: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&head) == 0, let first = head else { return nil }
+        defer { freeifaddrs(head) }
+        var found: String?
+        for ptr in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            let ifa = ptr.pointee
+            guard let addr = ifa.ifa_addr, addr.pointee.sa_family == UInt8(AF_INET), String(cString: ifa.ifa_name) == "en0" else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            if getnameinfo(addr, socklen_t(addr.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
+                found = String(decoding: host.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+                break
+            }
+        }
+        return found
+    }
+
+    static func srtToVtt(_ srt: String) -> String {
+        var body = srt.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        if body.hasPrefix("\u{FEFF}") { body.removeFirst() }
+        if body.hasPrefix("WEBVTT") { return body }
+        body = body.replacingOccurrences(of: #"(\d{1,2}:\d{2}:\d{2}),(\d{3})"#, with: "$1.$2", options: .regularExpression)
+        return "WEBVTT\n\n" + body.trimmingCharacters(in: .whitespacesAndNewlines) + "\n"
+    }
+
+    static let common = "Accept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\ntransferMode.dlna.org: Streaming\r\ncontentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\nConnection: close\r\n\r\n"
 
     static func mime(_ name: String) -> String {
         let ext = (name as NSString).pathExtension
@@ -158,7 +242,16 @@ final class MediaServer: @unchecked Sendable {
 
     private func respond(_ c: NWConnection, _ request: HTTPRequest?) async {
         guard let request, request.method == "GET" || request.method == "HEAD" else { return await status(c, 405, "Method Not Allowed") }
-        guard let (server, location) = route(request.path) else { return await status(c, 404, "Not Found") }
+        guard let route = route(request.path) else { return await status(c, 404, "Not Found") }
+        let server = route.server, location = route.location
+        if route.vtt {
+            guard let data = try? await smb.data(server, location, limit: Self.maxSubtitle) else { return await status(c, 404, "Not Found") }
+            let body = Data(Self.srtToVtt(String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)).utf8)
+            let head = "HTTP/1.1 200 OK\r\nContent-Type: text/vtt; charset=utf-8\r\nContent-Length: \(body.count)\r\n\(Self.common)"
+            guard await send(c, Data(head.utf8)), request.method == "GET" else { return c.cancel() }
+            _ = await send(c, body)
+            return c.cancel()
+        }
         guard let size = try? await smb.size(server, location) else { return await status(c, 404, "Not Found") }
         guard let parsed = ByteRange.parse(request.headers["range"], size: size) else {
             _ = await send(c, Data("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */\(size)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8))
@@ -166,7 +259,7 @@ final class MediaServer: @unchecked Sendable {
         }
         let range = parsed ?? ByteRange(start: 0, end: max(0, size - 1))
         var head = parsed == nil ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes \(range.start)-\(range.end)/\(size)\r\n"
-        head += "Content-Type: \(Self.mime(location.name))\r\nContent-Length: \(size == 0 ? 0 : range.length)\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+        head += "Content-Type: \(Self.mime(location.name))\r\nContent-Length: \(size == 0 ? 0 : range.length)\r\n\(Self.common)"
         guard await send(c, Data(head.utf8)), request.method == "GET", size > 0 else { return c.cancel() }
         var offset = range.start
         while offset <= range.end {

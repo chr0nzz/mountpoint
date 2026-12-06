@@ -44,6 +44,10 @@ final class MusicPlayer {
     @ObservationIgnored private var cover: RemoteFile?
     @ObservationIgnored private var folderName = ""
     @ObservationIgnored private var localFiles: [String: URL] = [:]
+    @ObservationIgnored private var siblings: [RemoteFile] = []
+    @ObservationIgnored private var remote: RemoteTarget?
+    @ObservationIgnored private var remotePoll: Task<Void, Never>?
+    var isRemote: Bool { remote != nil }
     @ObservationIgnored private var artworkSource: UIImage?
     @ObservationIgnored private var nowArtwork: MPMediaItemArtwork?
 
@@ -53,7 +57,7 @@ final class MusicPlayer {
         player.automaticallyWaitsToMinimizeStalling = true
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] time in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, self.remote == nil else { return }
                 self.elapsed = time.seconds.isFinite ? time.seconds : 0
                 if let d = self.player.currentItem?.duration.seconds, d.isFinite { self.duration = d }
                 self.playing = self.player.timeControlStatus != .paused
@@ -63,7 +67,7 @@ final class MusicPlayer {
         endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
             let item = ObjectIdentifier(note.object as AnyObject)
             MainActor.assumeIsolated {
-                guard let self, let current = self.player.currentItem, ObjectIdentifier(current) == item else { return }
+                guard let self, self.remote == nil, let current = self.player.currentItem, ObjectIdentifier(current) == item else { return }
                 self.finished()
             }
         }
@@ -72,6 +76,7 @@ final class MusicPlayer {
 
     func play(folder: Location, files: [RemoteFile], start: RemoteFile, server: Server, local: [String: URL] = [:]) {
         localFiles = local
+        siblings = files
         let songs = files.filter { $0.kind == .audio }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         queue = songs.map { Track(server: server, location: folder.with(path: $0.path), file: $0, local: local[$0.path]) }
         cover = MediaNames.cover(files)
@@ -104,10 +109,81 @@ final class MusicPlayer {
         }
     }
 
+    func playVideo(_ request: OpenRequest, at start: TimeInterval) {
+        localFiles = request.local
+        siblings = request.siblings
+        queue = [Track(server: request.server, location: request.location, file: request.file, local: request.local[request.file.path])]
+        order = [0]
+        position = 0
+        cover = nil
+        folderName = request.location.parent?.name ?? ""
+        artwork = nil
+        load(autoplay: true, start: start)
+    }
+
     func toggle() {
+        if let remote {
+            playing.toggle()
+            let play = playing
+            Task { if play { await remote.play() } else { await remote.pause() } }
+            updateNowPlaying()
+            return
+        }
         if player.timeControlStatus == .paused { player.play() } else { player.pause() }
         playing = player.timeControlStatus != .paused
         updateNowPlaying()
+    }
+
+    func attach(_ target: RemoteTarget?) {
+        let start = elapsed
+        let resume = playing
+        let old = remote
+        remote = target
+        remotePoll?.cancel()
+        remotePoll = nil
+        if let old { Task { await old.stop() } }
+        guard current != nil else { return }
+        if target != nil {
+            player.pause()
+            player.replaceCurrentItem(with: nil)
+        }
+        load(autoplay: resume, start: start)
+    }
+
+    func setRemoteVolume(_ level: Int) {
+        guard let remote else { return }
+        Task { await remote.setVolume(level) }
+    }
+
+    private func poll() {
+        remotePoll?.cancel()
+        remotePoll = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, let remote = self.remote, let st = await remote.status(), !Task.isCancelled, remote === self.remote else { continue }
+                self.elapsed = st.position
+                if st.duration > 0 { self.duration = st.duration }
+                self.playing = st.playing
+                self.updateNowPlaying()
+                if st.ended { self.finished() }
+            }
+        }
+    }
+
+    private func remoteMedia(_ t: Track) async -> RemoteMedia? {
+        guard t.local == nil, let url = try? await server.lanURL(for: t.server, t.location) else { return nil }
+        var art: URL?
+        if let cover { art = try? await server.lanURL(for: t.server, t.location.with(path: cover.path)) }
+        var subs: [(url: URL, language: String, name: String)] = []
+        if t.file.kind == .video {
+            let base = (t.file.name as NSString).deletingPathExtension
+            for sub in MediaNames.subtitles(for: t.file, in: siblings) {
+                guard let u = try? await server.lanURL(for: t.server, t.location.with(path: sub.path), vtt: true) else { continue }
+                let lang = (sub.name as NSString).deletingPathExtension.dropFirst(base.count).trimmingCharacters(in: CharacterSet(charactersIn: "._- "))
+                subs.append((u, lang.isEmpty ? "und" : lang, lang.isEmpty ? "Subtitles" : lang.uppercased()))
+            }
+        }
+        return RemoteMedia(url: url, mime: MediaServer.mime(t.file.name), title: title, artist: artist.isEmpty ? nil : artist, album: album.isEmpty ? nil : album, art: art, video: t.file.kind == .video, subtitles: subs)
     }
 
     func next() {
@@ -129,19 +205,26 @@ final class MusicPlayer {
     }
 
     func seek(_ seconds: TimeInterval) {
+        if let remote {
+            elapsed = seconds
+            Task { await remote.seek(seconds) }
+            updateNowPlaying()
+            return
+        }
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
         elapsed = seconds
         updateNowPlaying()
     }
 
     func pausePlayback() {
-        guard playing else { return }
+        guard playing, remote == nil else { return }
         player.pause()
         playing = false
     }
 
     func stop() {
         loadTask?.cancel()
+        if let remote { Task { await remote.stop() } }
         player.pause()
         player.replaceCurrentItem(with: nil)
         queue = []
@@ -151,11 +234,14 @@ final class MusicPlayer {
     }
 
     private func finished() {
-        if repeatMode == .one { seek(0); player.play(); return }
+        if repeatMode == .one {
+            if remote != nil { load(autoplay: true) } else { seek(0); player.play() }
+            return
+        }
         if position + 1 < order.count || repeatMode == .all { next() } else { playing = false; updateNowPlaying() }
     }
 
-    private func load(autoplay: Bool) {
+    private func load(autoplay: Bool, start: TimeInterval = 0) {
         guard let track = current else { return }
         loadTask?.cancel()
         error = nil
@@ -170,6 +256,20 @@ final class MusicPlayer {
             do {
                 try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
                 try AVAudioSession.sharedInstance().setActive(true)
+                if let remote = self.remote {
+                    await self.loadTags(track)
+                    guard let media = await self.remoteMedia(track), !Task.isCancelled else {
+                        if !Task.isCancelled { self.error = track.local != nil ? "Files kept offline play on this iPhone only" : "Connect to Wi-Fi to play on speakers and TVs" }
+                        return
+                    }
+                    try await remote.load(media, start: start, autoplay: autoplay)
+                    self.elapsed = start
+                    self.playing = autoplay
+                    self.updateNowPlaying()
+                    self.poll()
+                    await self.loadLyrics(track)
+                    return
+                }
                 let url = if let local = track.local { local } else { try await self.server.url(for: track.server, track.location) }
                 guard !Task.isCancelled else { return }
                 let item = AVPlayerItem(url: url)
@@ -177,6 +277,7 @@ final class MusicPlayer {
                     if item.status == .failed { Task { @MainActor in self?.error = "Can't play this file" } }
                 }
                 self.player.replaceCurrentItem(with: item)
+                if start > 0 { await self.player.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
                 if autoplay { self.player.play() }
                 self.playing = autoplay
                 self.updateNowPlaying()
@@ -201,6 +302,11 @@ final class MusicPlayer {
             default: break
             }
         }
+        await loadTags(track)
+        updateNowPlaying()
+    }
+
+    private func loadTags(_ track: Track) async {
         if (track.file.name as NSString).pathExtension.lowercased() == "flac",
            let head = try? await data(track.server, track.location, limit: FlacTags.headLimit, prefix: true),
            let tags = FlacTags.parse(head), current?.id == track.id {
@@ -267,8 +373,8 @@ final class MusicPlayer {
 
     private func setupRemote() {
         let c = MPRemoteCommandCenter.shared()
-        c.playCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.player.play() }; return .success }
-        c.pauseCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.player.pause() }; return .success }
+        c.playCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { if self?.playing == false { self?.toggle() } }; return .success }
+        c.pauseCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { if self?.playing == true { self?.toggle() } }; return .success }
         c.togglePlayPauseCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.toggle() }; return .success }
         c.nextTrackCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.next() }; return .success }
         c.previousTrackCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.previous() }; return .success }
