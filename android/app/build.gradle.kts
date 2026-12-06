@@ -105,6 +105,7 @@ dependencies {
     implementation(libs.cast.framework)
     implementation(libs.mediarouter)
     implementation(libs.glance.appwidget)
+    implementation(libs.reorderable)
     implementation(libs.glance.material3)
     implementation(libs.compose.adaptive)
     implementation(libs.compose.adaptive.layout)

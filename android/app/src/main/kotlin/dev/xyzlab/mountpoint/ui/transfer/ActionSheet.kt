@@ -56,6 +56,8 @@ fun ActionSheet(
     onInfo: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
+    onQueue: ((Boolean) -> Unit)? = null,
+    onPlaylist: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val ask = rememberNotificationAsk()
@@ -92,6 +94,13 @@ fun ActionSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            val playable = picks.any { it.file.isDirectory || it.file.kind == FileKind.Audio || it.file.kind == FileKind.Playlist }
+            if (playable && onQueue != null) {
+                Row(MpIcons.PlayNext, "Play next", null) { onQueue(true); onDismiss() }
+                Row(MpIcons.Queue, "Add to queue", null) { onQueue(false); onDismiss() }
+            }
+            if (playable && onPlaylist != null) Row(MpIcons.Playlist, "Add to playlist", null) { onPlaylist(); onDismiss() }
+            if (playable && (onQueue != null || onPlaylist != null)) HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
             if (media > 0 || folders > 0) Row(MpIcons.Image, "Save to Pictures", "Photos and videos, shows up in your gallery") { go(Target.Gallery) }
             Row(MpIcons.Download, "Save to Downloads", "Download/Mountpoint") { go(Target.Downloads) }
             Row(MpIcons.Folder, "Choose folder…", "Phone storage, SD card or another app") { folder.launch(null) }

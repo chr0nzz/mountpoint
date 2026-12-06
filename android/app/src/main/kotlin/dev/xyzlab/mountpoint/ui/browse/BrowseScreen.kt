@@ -69,11 +69,14 @@ fun BrowseScreen(
     onServer: (Server) -> Unit,
     onOpen: (Location) -> Unit,
     onOffline: () -> Unit,
+    onPlaylist: (Location) -> Unit = {},
 ) {
     val servers by vm.servers.collectAsState()
     val status by vm.status.collectAsState()
     val favorites by vm.favorites.collectAsState()
     val offline by vm.offline.collectAsState()
+    val playlists by vm.playlists.collectAsState()
+    var listMenu by remember { mutableStateOf<String?>(null) }
     val query = rememberTextFieldState()
     var menuFor by remember { mutableStateOf<String?>(null) }
     var favMenu by remember { mutableStateOf<Long?>(null) }
@@ -182,6 +185,35 @@ fun BrowseScreen(
                             }
                         }
                         if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+            val shownLists = playlists.filter { p -> servers.any { it.id == p.serverId } && (q.isEmpty() || p.name.contains(q, true)) }.take(8)
+            if (shownLists.isNotEmpty()) {
+                item { SectionLabel("Playlists") }
+                items(shownLists, key = { "pl:" + it.serverId + it.share + it.path }) { p ->
+                    val key = p.serverId + p.share + p.path
+                    Box {
+                        Row(
+                            Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .combinedClickable(onClick = { onPlaylist(p.location) }, onLongClick = { listMenu = key })
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Tile(MpIcons.Playlist, MaterialTheme.colorScheme.primary)
+                            Column(Modifier.weight(1f)) {
+                                Text(p.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    "${p.count} song${if (p.count == 1) "" else "s"} · " + (listOfNotNull(servers.firstOrNull { it.id == p.serverId }?.name) + p.location.crumbs.dropLast(1)).joinToString(" › "),
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        DropdownMenu(expanded = listMenu == key, onDismissRequest = { listMenu = null }) {
+                            DropdownMenuItem(text = { Text("Remove from this list") }, leadingIcon = { Icon(MpIcons.Close, null) }, onClick = { listMenu = null; vm.forgetPlaylist(p) })
+                        }
                     }
                 }
             }

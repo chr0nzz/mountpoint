@@ -306,7 +306,7 @@ fun MiniPlayer(vm: AppViewModel, onOpen: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MusicScreen(vm: AppViewModel, onBack: () -> Unit) {
+fun MusicScreen(vm: AppViewModel, onBack: () -> Unit, onSavePlaylist: () -> Unit = {}) {
     val state by vm.music.state.collectAsState()
     val queue by vm.music.queue.collectAsState()
     val lyrics by vm.lyrics.collectAsState()
@@ -348,19 +348,7 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit) {
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp)) {
             when (panel) {
                 1 -> LyricsView(lyrics, state.positionMs) { vm.music.seek(it) }
-                2 -> LazyColumn(Modifier.fillMaxSize()) {
-                    itemsIndexed(queue, key = { i, it -> it.mediaId + i }) { i, item ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (i == state.index) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                                .clickable { vm.music.jump(i) }.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Text("${i + 1}", Modifier.width(28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(item.mediaMetadata.label(), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (i == state.index) FontWeight.SemiBold else FontWeight.Normal)
-                        }
-                    }
-                }
+                2 -> QueuePanel(vm, queue, state.index) { vm.preparePlaylist(queue); onSavePlaylist() }
                 else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                     Artwork(state.metadata.artworkData ?: state.metadata.artworkUri, Modifier.fillMaxWidth().aspectRatio(1f), 32)
                 }

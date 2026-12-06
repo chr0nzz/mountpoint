@@ -35,6 +35,7 @@ fun FileKind.icon(): ImageVector = when (this) {
     FileKind.Image -> MpIcons.Image
     FileKind.Video -> MpIcons.Film
     FileKind.Audio -> MpIcons.Music
+    FileKind.Playlist -> MpIcons.Playlist
     FileKind.Document -> MpIcons.File
     FileKind.Archive -> MpIcons.Archive
     FileKind.Other -> MpIcons.File
@@ -48,7 +49,7 @@ fun kindColor(kind: FileKind): Color {
     return when (kind) {
         FileKind.Image -> c.image
         FileKind.Video -> c.video
-        FileKind.Audio -> c.audio
+        FileKind.Audio, FileKind.Playlist -> c.audio
         FileKind.Document -> c.document
         FileKind.Archive -> c.archive
         else -> MaterialTheme.colorScheme.onSurfaceVariant

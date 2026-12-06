@@ -12,6 +12,7 @@ import dev.xyzlab.mountpoint.media.Lyrics
 import dev.xyzlab.mountpoint.media.MediaUri
 import dev.xyzlab.mountpoint.media.Music
 import dev.xyzlab.mountpoint.media.Queue
+import dev.xyzlab.mountpoint.media.label
 import androidx.core.net.toUri
 import dev.xyzlab.mountpoint.provider.MountpointProvider
 import dev.xyzlab.mountpoint.transfer.Pick
@@ -24,7 +25,15 @@ import dev.xyzlab.mountpoint.data.Settings
 import dev.xyzlab.mountpoint.smb.ShareEntry
 import dev.xyzlab.mountpoint.smb.SmbPool
 import dev.xyzlab.mountpoint.smb.Space
+import androidx.media3.common.MediaItem
+import dev.xyzlab.mountpoint.data.FileKind
+import dev.xyzlab.mountpoint.data.PlaylistRef
+import dev.xyzlab.mountpoint.media.PlaylistDoc
+import dev.xyzlab.mountpoint.media.PlaylistSong
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -77,6 +86,109 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val items = Queue.audio(folder, files, folder.name)
         val start = items.indexOfFirst { MediaUri.parse(it.localConfiguration!!.uri)?.path == file.path }.coerceAtLeast(0)
         music.play(items, start)
+    }
+
+    private val _notice = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val notice: SharedFlow<String> = _notice.asSharedFlow()
+    fun notify(text: String) { _notice.tryEmit(text) }
+
+    val playlists: StateFlow<List<PlaylistRef>> = mp.db.playlists().all().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val _pendingPlaylist = MutableStateFlow<List<MediaItem>>(emptyList())
+    val pendingPlaylist: StateFlow<List<MediaItem>> = _pendingPlaylist.asStateFlow()
+
+    fun preparePlaylist(items: List<MediaItem>) { _pendingPlaylist.value = items }
+
+    suspend fun songs(picks: List<Pick>): List<MediaItem> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val listings = HashMap<Location, List<RemoteFile>>()
+        val out = mutableListOf<MediaItem>()
+        for (p in picks) {
+            when {
+                p.file.isDirectory -> {
+                    val all = mp.pool.walk(p.server, p.location).map { it.second }
+                    all.groupBy { it.path.substringBeforeLast('/', "") }.toSortedMap(String.CASE_INSENSITIVE_ORDER).forEach { (dir, files) ->
+                        val folder = p.location.copy(path = dir)
+                        out += Queue.audio(folder, files, folder.name)
+                    }
+                }
+                p.file.kind == FileKind.Audio -> {
+                    val folder = p.location.parent() ?: p.location.copy(path = "")
+                    val siblings = listings.getOrPut(folder) { runCatching { mp.pool.list(p.server, folder) }.getOrDefault(emptyList()) }
+                    out += Queue.audio(folder, siblings.filter { it.kind == FileKind.Image } + p.file, folder.name)
+                }
+                p.file.kind == FileKind.Playlist -> {
+                    val doc = mp.playlists.open(p.server, p.location)
+                    out += mp.playlists.items(doc).map { it.second }
+                }
+            }
+        }
+        out
+    }
+
+    fun enqueue(picks: List<Pick>, next: Boolean) {
+        viewModelScope.launch {
+            val items = runCatching { songs(picks) }.getOrElse { notify(it.message ?: "Couldn't read those songs"); return@launch }
+            if (items.isEmpty()) { notify("No songs in that"); return@launch }
+            music.enqueue(items, next)
+            val what = if (items.size == 1) items[0].mediaMetadata.label() else "${items.size} songs"
+            notify(if (next) "Playing next: $what" else "Added to queue: $what")
+        }
+    }
+
+    suspend fun openPlaylist(server: Server, location: Location): Load<PlaylistDoc> =
+        runCatching { mp.playlists.open(server, location) }.fold({ Load.Ready(it) }, { Load.Failed(it.message ?: "Could not open the playlist") })
+
+    fun playPlaylist(doc: PlaylistDoc, song: Int = 0, shuffle: Boolean = false) {
+        val items = mp.playlists.items(doc)
+        if (items.isEmpty()) { notify("None of these songs were found"); return }
+        val start = items.indexOfFirst { it.first >= song }.coerceAtLeast(0)
+        music.play(items.map { it.second }, if (shuffle) items.indices.random() else start)
+        music.connect { it.shuffleModeEnabled = shuffle }
+    }
+
+    fun enqueuePlaylist(doc: PlaylistDoc, next: Boolean) {
+        val items = mp.playlists.items(doc).map { it.second }
+        if (items.isEmpty()) { notify("None of these songs were found"); return }
+        music.enqueue(items, next)
+        notify(if (next) "Playing next: ${doc.name}" else "Added to queue: ${doc.name}")
+    }
+
+    suspend fun savePlaylist(doc: PlaylistDoc, songs: List<PlaylistSong>): Result<PlaylistDoc> =
+        runCatching { mp.playlists.save(doc, songs) }.recoverCatching { throw Exception(it.message ?: "Could not save the playlist") }
+
+    suspend fun createPlaylist(server: Server, folder: Location, name: String): Result<Location> = runCatching {
+        val clean = name.trim().removeSuffix(".m3u8").removeSuffix(".m3u")
+        dev.xyzlab.mountpoint.data.FileNames.problem(clean)?.let { throw Exception(it) }
+        val target = folder.child("$clean.m3u8")
+        if (mp.pool.stat(server, target) != null) throw Exception("A file with that name is already there")
+        val items = _pendingPlaylist.value
+        val count = mp.playlists.create(server, target, items)
+        _pendingPlaylist.value = emptyList()
+        mp.transfers.touched(folder)
+        notify(if (count < items.size) "Saved $clean. ${items.size - count} songs from other shares were left out" else "Saved $clean")
+        target
+    }.recoverCatching { throw Exception(it.message ?: "Could not save the playlist") }
+
+    fun addToPlaylist(ref: PlaylistRef, items: List<MediaItem>) {
+        val server = server(ref.serverId) ?: return notify("That server was removed")
+        viewModelScope.launch {
+            runCatching { mp.playlists.append(server, ref.location, items) }
+                .onSuccess { n -> notify(if (n == 0) "Those songs are on another share" else if (n < items.size) "Added $n to ${ref.name}. Songs from other shares were left out" else "Added to ${ref.name}") }
+                .onFailure { notify(it.message ?: "Could not update ${ref.name}") }
+        }
+    }
+
+    suspend fun renamePlaylist(doc: PlaylistDoc, name: String): Result<Location> = runCatching {
+        val clean = name.trim().removeSuffix(".m3u8").removeSuffix(".m3u")
+        dev.xyzlab.mountpoint.data.FileNames.problem(clean)?.let { throw Exception(it) }
+        val ext = doc.location.name.substringAfterLast('.', "m3u8")
+        val moved = mp.pool.rename(doc.server, doc.location, "$clean.$ext")
+        mp.db.playlists().remove(doc.location.serverId, doc.location.share, doc.location.path)
+        doc.location.parent()?.let { mp.transfers.touched(it) } ?: mp.transfers.touched(doc.location.copy(path = ""))
+        moved
+    }.recoverCatching { throw Exception(it.message ?: "Could not rename") }
+
+    fun forgetPlaylist(ref: PlaylistRef) {
+        viewModelScope.launch { mp.db.playlists().remove(ref.serverId, ref.share, ref.path) }
     }
 
     fun playOffline(file: OfflineFile) {
@@ -249,6 +361,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             mp.transfers.removeServer(id)
             mp.secrets.remove(id)
             mp.db.favorites().removeServer(id)
+            mp.db.playlists().removeServer(id)
             mp.db.recents().removeServer(id)
             mp.db.servers().delete(id)
             MountpointProvider.notifyRoots(getApplication())

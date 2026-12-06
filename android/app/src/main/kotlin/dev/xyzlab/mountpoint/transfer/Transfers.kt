@@ -128,6 +128,7 @@ class TransferManager(
     val shares: SharedFlow<ShareReady> = _shares.asSharedFlow()
     private val _changed = MutableSharedFlow<Location>(extraBufferCapacity = 8)
     val changed: SharedFlow<Location> = _changed.asSharedFlow()
+    fun touched(folder: Location) { _changed.tryEmit(folder) }
     val history = db.transfers().recent()
 
     val offlineRoot: File get() = File(context.filesDir, "offline")

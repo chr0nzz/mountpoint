@@ -2,13 +2,14 @@ package dev.xyzlab.mountpoint.data
 
 import kotlinx.serialization.Serializable
 
-enum class FileKind { Folder, Image, Video, Audio, Document, Archive, Other;
+enum class FileKind { Folder, Image, Video, Audio, Playlist, Document, Archive, Other;
 
     companion object {
         private val image = setOf("jpg", "jpeg", "png", "gif", "heic", "heif", "webp", "avif", "bmp", "tif", "tiff", "dng", "raw", "cr2", "cr3", "nef", "arw")
         private val video = setOf("mp4", "m4v", "mov", "mkv", "avi", "webm", "wmv", "ts", "m2ts", "mpg", "mpeg", "3gp", "flv")
         private val audio = setOf("mp3", "m4a", "aac", "flac", "alac", "wav", "aiff", "aif", "ogg", "oga", "opus", "wma", "dsf", "ape")
         private val document = setOf("pdf", "txt", "md", "rtf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "csv", "json", "xml", "html", "epub", "srt", "vtt", "ass", "lrc", "pages", "numbers", "key")
+        private val playlist = setOf("m3u", "m3u8")
         private val archive = setOf("zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "iso", "dmg")
 
         fun of(name: String, isDirectory: Boolean): FileKind {
@@ -18,6 +19,7 @@ enum class FileKind { Folder, Image, Video, Audio, Document, Archive, Other;
                 in image -> Image
                 in video -> Video
                 in audio -> Audio
+                in playlist -> Playlist
                 in document -> Document
                 in archive -> Archive
                 else -> Other

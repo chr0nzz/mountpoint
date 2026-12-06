@@ -286,6 +286,21 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
         }
     }
 
+    suspend fun write(server: Server, location: Location, bytes: ByteArray) {
+        retrying(server, Lane.Browse) { l ->
+            share(l, location.share).openFile(
+                RemotePath.toSmb(location.path),
+                EnumSet.of(AccessMask.GENERIC_WRITE),
+                EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+                SMB2ShareAccess.ALL,
+                SMB2CreateDisposition.FILE_OVERWRITE_IF,
+                EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE),
+            ).use { f ->
+                try { f.write(bytes, 0, 0, bytes.size) } catch (e: Exception) { throw SmbException(describe(e), e) }
+            }
+        }
+    }
+
     suspend fun upload(server: Server, location: Location, input: InputStream, progress: (Long) -> Unit = {}): Long {
         val file = retrying(server, Lane.Transfers) { l ->
             share(l, location.share).openFile(

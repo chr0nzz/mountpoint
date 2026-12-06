@@ -25,6 +25,7 @@ class MountpointApp : Application(), SingletonImageLoader.Factory {
     val discovery: Discovery by lazy { Discovery(this) }
     val transfers: TransferManager by lazy { TransferManager(this, pool, db) }
     val playOn: PlayOn by lazy { PlayOn(this) }
+    val playlists: dev.xyzlab.mountpoint.media.Playlists by lazy { dev.xyzlab.mountpoint.media.Playlists(this) }
     val appScope = kotlinx.coroutines.MainScope()
 
     override fun onCreate() {

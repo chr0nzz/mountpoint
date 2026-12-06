@@ -98,6 +98,34 @@ class Music(private val context: Context, private val scope: CoroutineScope) {
         c.play()
     }
 
+    fun enqueue(items: List<MediaItem>, next: Boolean) = connect { c ->
+        if (items.isEmpty()) return@connect
+        if (c.mediaItemCount == 0) {
+            c.setMediaItems(items, 0, 0)
+            c.prepare()
+            c.play()
+        } else {
+            c.addMediaItems(if (next) (c.currentMediaItemIndex + 1).coerceAtMost(c.mediaItemCount) else c.mediaItemCount, items)
+        }
+        publish(c)
+    }
+
+    fun move(from: Int, to: Int) = connect { c ->
+        if (from in 0 until c.mediaItemCount && to in 0 until c.mediaItemCount && from != to) c.moveMediaItem(from, to)
+        publish(c)
+    }
+
+    fun remove(index: Int) = connect { c ->
+        if (index in 0 until c.mediaItemCount && index != c.currentMediaItemIndex) c.removeMediaItem(index)
+        publish(c)
+    }
+
+    fun clearUpNext() = connect { c ->
+        val from = c.currentMediaItemIndex + 1
+        if (from < c.mediaItemCount) c.removeMediaItems(from, c.mediaItemCount)
+        publish(c)
+    }
+
     fun toggle() = connect { if (it.isPlaying) it.pause() else { if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.play() } }
     fun next() = connect { it.seekToNext() }
     fun previous() = connect { it.seekToPrevious() }

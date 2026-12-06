@@ -76,6 +76,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object SettingsRoute
 @Serializable data object OfflineRoute
 @Serializable data object CopyRoute
+@Serializable data class PlaylistRoute(val serverId: String, val share: String, val path: String)
 @Serializable data object MusicRoute
 @Serializable data class PhotoRoute(val serverId: String, val share: String, val folder: String, val name: String)
 @Serializable data class OfflinePhotoRoute(val serverId: String, val share: String, val folder: String, val name: String)
@@ -183,6 +184,9 @@ fun App(vm: AppViewModel) {
             }
         }
     }
+    LaunchedEffect(Unit) {
+        vm.notice.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() }
+    }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val top = tabs.indexOfFirst { t -> dest?.hierarchy?.any { it.hasRoute(t.third::class) } == true }
     if (top >= 0 && top != tab) tab = top
@@ -197,6 +201,7 @@ fun App(vm: AppViewModel) {
             FileKind.Image -> nav.navigate(PhotoRoute(location.serverId, location.share, folder.path, file.name))
             FileKind.Video -> context.startActivity(VideoActivity.intent(context, location))
             FileKind.Audio -> { vm.playFolder(server, folder, all, file); nav.navigate(MusicRoute) }
+            FileKind.Playlist -> nav.navigate(PlaylistRoute(location.serverId, location.share, location.path))
             else -> vm.transfer(Target.Open, listOf(Pick(server, location, file)))
         }
     }
@@ -256,6 +261,7 @@ private fun Routes(vm: AppViewModel, nav: NavHostController, onFile: (Server, Lo
                 onServer = { s -> nav.navigate(if (s.share.isNotBlank()) Location(s.id, s.share).route() else SharesRoute(s.id)) },
                 onOpen = { nav.navigate(it.route()) },
                 onOffline = { nav.navigate(OfflineRoute) },
+                onPlaylist = { nav.navigate(PlaylistRoute(it.serverId, it.share, it.path)) },
             )
         }
         composable<RecentRoute> {
@@ -265,7 +271,11 @@ private fun Routes(vm: AppViewModel, nav: NavHostController, onFile: (Server, Lo
             }
         }
         composable<TransfersRoute> { TransfersScreen(vm) }
-        composable<MusicRoute> { MusicScreen(vm, onBack = { nav.popBackStack() }) }
+        composable<MusicRoute> { MusicScreen(vm, onBack = { nav.popBackStack() }, onSavePlaylist = { nav.navigate(CopyRoute) }) }
+        composable<PlaylistRoute> { e ->
+            val r = e.toRoute<PlaylistRoute>()
+            dev.xyzlab.mountpoint.ui.player.PlaylistScreen(vm, Location(r.serverId, r.share, r.path), onBack = { nav.popBackStack() }, onOpenPlayer = { nav.navigate(MusicRoute) })
+        }
         composable<PhotoRoute> { e ->
             val r = e.toRoute<PhotoRoute>()
             PhotoViewer(vm, Location(r.serverId, r.share, r.folder), r.name, onBack = { nav.popBackStack() })

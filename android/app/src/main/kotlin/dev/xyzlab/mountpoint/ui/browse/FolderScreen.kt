@@ -129,6 +129,7 @@ fun FolderScreen(
     var naming by remember { mutableStateOf<Naming?>(null) }
     var deleting by remember { mutableStateOf<List<Pick>?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
+    var addTo by remember { mutableStateOf<List<androidx.media3.common.MediaItem>?>(null) }
     val ask = dev.xyzlab.mountpoint.ui.transfer.rememberNotificationAsk()
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
         if (uris.isNotEmpty() && server != null) { ask(); vm.upload(server, location, uris) }
@@ -300,6 +301,10 @@ fun FolderScreen(
         }
     }
 
+    addTo?.let { items ->
+        dev.xyzlab.mountpoint.ui.player.AddToPlaylistSheet(vm, items, onNew = { vm.preparePlaylist(items); onCopy() }, onDismiss = { addTo = null })
+    }
+
     sheet?.let { list ->
         ActionSheet(
             vm, list,
@@ -308,6 +313,13 @@ fun FolderScreen(
             onInfo = if (list.size == 1) ({ info = list[0].file }) else null,
             onRename = if (list.size == 1) ({ naming = Naming.Rename(list[0]) }) else null,
             onDelete = { deleting = list },
+            onQueue = { next -> vm.enqueue(list, next) },
+            onPlaylist = {
+                scope.launch {
+                    val items = runCatching { vm.songs(list) }.getOrElse { vm.notify(it.message ?: "Couldn't read those songs"); return@launch }
+                    if (items.isEmpty()) vm.notify("No songs in that") else addTo = items
+                }
+            },
         )
     }
 
