@@ -20,6 +20,13 @@ class WidgetStateTest {
     }
 
     @Test
+    fun formatsClock() {
+        assertEquals("0:00", dev.xyzlab.mountpoint.widget.clock(0))
+        assertEquals("1:54", dev.xyzlab.mountpoint.widget.clock(114_000))
+        assertEquals("1:02:05", dev.xyzlab.mountpoint.widget.clock(3_725_000))
+    }
+
+    @Test
     fun clampsProgress() {
         assertEquals(0f, WidgetState(durationMs = 0, positionMs = 5).fraction)
         assertEquals(0.5f, WidgetState(durationMs = 100, positionMs = 50).fraction)

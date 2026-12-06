@@ -1,26 +1,10 @@
 <resources>
     <string name="app_name">Mountpoint</string>
-    <string name="widget_cover">Cover</string>
-    <string name="widget_cover_description">Art with play and Play On buttons</string>
-    <string name="widget_cover_wide">Cover</string>
-    <string name="widget_cover_wide_description">Art, where it plays, progress and controls</string>
-    <string name="widget_turntable">Turntable</string>
-    <string name="widget_turntable_description">A record that drops the needle while playing</string>
-    <string name="widget_sleeve">Sleeve</string>
-    <string name="widget_sleeve_description">The record slides out of the cover while playing</string>
-    <string name="widget_cassette">Cassette</string>
-    <string name="widget_cassette_description">Tape label and keys for the controls</string>
-    <string name="widget_wheel">Click wheel</string>
-    <string name="widget_wheel_description">Screen and wheel, top of the wheel picks the output</string>
-    <string name="widget_big_type">Big type</string>
-    <string name="widget_big_type_description">Level bars and the title set large</string>
-    <string name="widget_lyrics">Lyrics</string>
-    <string name="widget_lyrics_description">Reads .lrc files next to the song</string>
-    <string name="widget_play_on">Play on</string>
-    <string name="widget_play_on_description">Switch between this phone, Cast and DLNA speakers</string>
-    <string name="widget_large">Large</string>
-    <string name="widget_large_description">Art, controls, speakers and up next</string>
-    <string name="widget_pill">Pill</string>
-    <string name="widget_pill_description">Title with Play On and play buttons</string>
+    <string name="widget_cover">Now playing</string>
+    <string name="widget_cover_description">Cover art and play</string>
+    <string name="widget_cover_wide">Controls</string>
+    <string name="widget_cover_wide_description">Progress and controls</string>
+    <string name="widget_large">Player</string>
+    <string name="widget_large_description">Controls, up next and where it plays</string>
     <string name="share_label">Upload to server</string>
 </resources>

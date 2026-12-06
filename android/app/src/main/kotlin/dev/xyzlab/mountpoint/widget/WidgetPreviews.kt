@@ -6,18 +6,22 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import java.io.File
 
 object WidgetPreviews {
-    private val receivers = listOf(
-        CoverReceiver::class, CoverWideReceiver::class, TurntableReceiver::class, SleeveReceiver::class, CassetteReceiver::class,
-        WheelReceiver::class, BigTypeReceiver::class, LyricsReceiver::class, PlayOnReceiver::class, LargeReceiver::class, PillReceiver::class,
-    )
+    private val receivers = listOf(CoverReceiver::class, CoverWideReceiver::class, LargeReceiver::class)
+
+    private val keep = setOf("state.json", "art.png")
 
     suspend fun publish(context: Context) {
-        if (Build.VERSION.SDK_INT < 35) return
-        val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode }.getOrDefault(0)
-        val marker = File(WidgetStore.dir(context), "previews-$version")
+        val installed = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(0)
+        val dir = WidgetStore.dir(context)
+        val marker = File(dir, "previews-$installed")
         if (marker.exists()) return
+        dir.listFiles { f -> f.name !in keep && !f.name.startsWith("previews-") }?.forEach { it.delete() }
+        if (Build.VERSION.SDK_INT < 35) return
         val manager = GlanceAppWidgetManager(context)
-        val ok = receivers.all { runCatching { manager.setWidgetPreviews(it) }.isSuccess }
-        if (ok) marker.createNewFile()
+        val results = receivers.map { runCatching { manager.setWidgetPreviews(it) }.getOrDefault(-1) }
+        if (results.all { it == GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS }) {
+            dir.listFiles { f -> f.name.startsWith("previews-") }?.forEach { it.delete() }
+            marker.createNewFile()
+        }
     }
 }
