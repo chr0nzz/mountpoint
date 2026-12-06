@@ -590,6 +590,8 @@ struct MusicView: View {
         }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $playOnOpen) { PlayOnSheet(subtitle: [m.title, m.artist].filter { !$0.isEmpty }.joined(separator: " · ")) }
+        .onAppear { if model.showPlayOn { model.showPlayOn = false; playOnOpen = true } }
+        .onChange(of: model.showPlayOn) { if model.showPlayOn { model.showPlayOn = false; playOnOpen = true } }
     }
 }
 

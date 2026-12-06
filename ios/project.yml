@@ -34,6 +34,7 @@ targets:
         excludes:
           - Info.plist
       - path: Shared
+      - path: Widgets/WidgetViews.swift
     entitlements:
       path: Mountpoint/Mountpoint.entitlements
       properties:
@@ -52,6 +53,9 @@ targets:
           NSAllowsLocalNetworking: true
         NSPhotoLibraryAddUsageDescription: Mountpoint saves the photos and videos you choose to your library.
         UIBackgroundModes: [audio]
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.xyzlab.mountpoint
+            CFBundleURLSchemes: [mountpoint]
         BGTaskSchedulerPermittedIdentifiers: [dev.xyzlab.mountpoint.transfers.*]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true

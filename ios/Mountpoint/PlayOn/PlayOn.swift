@@ -172,6 +172,7 @@ final class PlayOn: NSObject {
     @ObservationIgnored private let sonos = SonosBrowser()
     @ObservationIgnored private var pendingCast: (() -> Void)?
     @ObservationIgnored var attach: (RemoteTarget?) -> Void = { _ in }
+    @ObservationIgnored var onChange: (() -> Void)?
     @ObservationIgnored private var debugRenderers: [String] = []
 
     var isRemote: Bool { active != PlayOn.phone }
@@ -246,6 +247,7 @@ final class PlayOn: NSObject {
             list.append(Output(id: "upnp:" + r.id, name: r.name, detail: r.kind, kind: .upnp, tv: r.tv))
         }
         outputs = list
+        onChange?()
     }
 
     func select(_ id: String, then handoff: (() -> Void)? = nil) {

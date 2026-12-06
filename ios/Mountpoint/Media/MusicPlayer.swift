@@ -48,6 +48,15 @@ final class MusicPlayer {
     @ObservationIgnored private var remote: RemoteTarget?
     @ObservationIgnored private var remotePoll: Task<Void, Never>?
     var isRemote: Bool { remote != nil }
+    @ObservationIgnored var onChange: (() -> Void)?
+
+    var upNext: [String] {
+        guard !order.isEmpty else { return [] }
+        return (1...3).compactMap { d in
+            let i = position + d
+            return order.indices.contains(i) ? MediaNames.title(queue[order[i]].file.name) : nil
+        }
+    }
     @ObservationIgnored private var artworkSource: UIImage?
     @ObservationIgnored private var nowArtwork: MPMediaItemArtwork?
 
@@ -231,6 +240,7 @@ final class MusicPlayer {
         order = []
         playing = false
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        onChange?()
     }
 
     private func finished() {
@@ -350,6 +360,7 @@ final class MusicPlayer {
     }
 
     private func updateNowPlaying() {
+        onChange?()
         guard current != nil else { return }
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: title,

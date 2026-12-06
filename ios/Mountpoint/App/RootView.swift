@@ -27,7 +27,20 @@ struct RootView: View {
             .environment(model)
         }
         .sheet(isPresented: $model.showMusic) { MusicView().environment(model) }
+        .sheet(isPresented: Binding(get: { model.showPlayOn && !model.music.active }, set: { if !$0 { model.showPlayOn = false } })) {
+            PlayOnSheet(subtitle: "Nothing playing").environment(model)
+        }
         .quickLookPreview($model.quickLook)
+        .onOpenURL { url in
+            guard url.scheme == "mountpoint" else { return }
+            switch url.host() {
+            case "music": if model.music.active { model.showMusic = true }
+            case "playon":
+                if model.music.active { model.showMusic = true }
+                model.showPlayOn = true
+            default: break
+            }
+        }
         .overlay(alignment: .top) {
             if let name = model.preparing {
                 Label("Opening \(name)", systemImage: "arrow.down.circle")

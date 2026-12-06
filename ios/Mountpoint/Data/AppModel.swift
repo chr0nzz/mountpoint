@@ -26,8 +26,10 @@ final class AppModel {
     let media: MediaServer
     let music: MusicPlayer
     let playOn: PlayOn
+    @ObservationIgnored private var widgets: WidgetPublisher?
     var opened: OpenRequest?
     var showMusic = false
+    var showPlayOn = false
     var quickLook: URL?
     var preparing: String?
 
@@ -51,6 +53,11 @@ final class AppModel {
         self.music = MusicPlayer(smb: smb, server: media)
         self.playOn = PlayOn()
         playOn.attach = { [weak music] in music?.attach($0) }
+        let publisher = WidgetPublisher(music: music, playOn: playOn)
+        widgets = publisher
+        music.onChange = { [weak publisher] in publisher?.changed() }
+        playOn.onChange = { [weak publisher] in publisher?.changed() }
+        WidgetBridge.handler = { [weak self] command in await self?.handleWidget(command) }
         observe()
     }
 
@@ -169,6 +176,23 @@ final class AppModel {
             showMusic = true
         default:
             preview(server, location, file)
+        }
+    }
+
+    func handleWidget(_ command: WidgetCommand) async {
+        switch command {
+        case .toggle: if music.active { music.toggle() }
+        case .next: music.next()
+        case .previous: music.previous()
+        case .shuffle: music.toggleShuffle()
+        case .cycleRepeat: music.cycleRepeat()
+        case let .output(id):
+            if !playOn.outputs.contains(where: { $0.id == id }) {
+                playOn.watch()
+                try? await Task.sleep(for: .seconds(4))
+                playOn.unwatch()
+            }
+            playOn.select(id)
         }
     }
 
