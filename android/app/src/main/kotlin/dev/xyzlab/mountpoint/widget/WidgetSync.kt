@@ -46,9 +46,9 @@ class WidgetSync(private val app: MountpointApp, private val scope: CoroutineSco
         val playOn = app.playOn
         val activeId = playOn.active.value
         val active = playOn.outputs.value.firstOrNull { it.id == activeId }
-        val next = (1..3).mapNotNull { d ->
-            val i = player.currentMediaItemIndex + d
-            if (i < player.mediaItemCount) WidgetUpNext(player.getMediaItemAt(i).mediaMetadata.label()) else null
+        val next = ((player.currentMediaItemIndex + 1) until player.mediaItemCount).take(UP_NEXT).map { i ->
+            val m = player.getMediaItemAt(i)
+            WidgetUpNext(m.mediaMetadata.label(), id = m.mediaId)
         }
         val state = WidgetState(
             hasMedia = item != null,
@@ -92,6 +92,10 @@ class WidgetSync(private val app: MountpointApp, private val scope: CoroutineSco
             (result as? SuccessResult)?.image?.toBitmap()
         }.getOrNull()
         else -> null
+    }
+
+    companion object {
+        const val UP_NEXT = 50
     }
 
     fun clear() {

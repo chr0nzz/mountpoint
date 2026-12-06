@@ -17,7 +17,7 @@ import kotlinx.serialization.json.Json
 import java.io.File
 
 @Serializable
-data class WidgetUpNext(val title: String, val length: String = "")
+data class WidgetUpNext(val title: String, val length: String = "", val id: String = "")
 
 @Serializable
 data class WidgetState(
@@ -40,7 +40,7 @@ data class WidgetState(
         val sample = WidgetState(
             hasMedia = true, title = "Paper Moons", artist = "The Night Office", album = "Small Hours",
             playing = true, positionMs = 114_000, durationMs = 237_000, output = "Kitchen", outputKind = "speaker",
-            upNext = listOf(WidgetUpNext("Porch Light", "4:22"), WidgetUpNext("Slow Signal", "3:52"), WidgetUpNext("Last Train", "3:08")),
+            upNext = listOf("Porch Light", "Slow Signal", "Last Train", "Northern Line", "Quiet Rooms", "Harbour Lights", "Late Bloom").mapIndexed { i, t -> WidgetUpNext(t, id = "sample$i") },
         )
     }
 }

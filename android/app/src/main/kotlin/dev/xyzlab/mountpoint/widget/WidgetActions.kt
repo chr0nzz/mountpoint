@@ -42,6 +42,7 @@ private suspend fun <T> ListenableFuture<T>.await(): T = suspendCancellableCorou
 class MediaCommand : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val command = parameters[KEY] ?: return
+        val target = parameters[ITEM]
         val app = context.applicationContext
         withContext(Dispatchers.Main) {
             val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
@@ -59,6 +60,14 @@ class MediaCommand : ActionCallback {
                     if (controller.playbackState == Player.STATE_ENDED) controller.seekToDefaultPosition(0)
                     controller.play()
                 }
+                JUMP -> {
+                    val i = (0 until controller.mediaItemCount).firstOrNull { controller.getMediaItemAt(it).mediaId == target }
+                    if (i != null) {
+                        controller.seekTo(i, 0)
+                        if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
+                        controller.play()
+                    }
+                }
                 NEXT -> controller.seekToNext()
                 PREVIOUS -> controller.seekToPrevious()
                 SHUFFLE -> controller.shuffleModeEnabled = !controller.shuffleModeEnabled
@@ -74,7 +83,9 @@ class MediaCommand : ActionCallback {
 
     companion object {
         val KEY = ActionParameters.Key<String>("command")
+        val ITEM = ActionParameters.Key<String>("item")
         const val TOGGLE = "toggle"
+        const val JUMP = "jump"
         const val NEXT = "next"
         const val PREVIOUS = "previous"
         const val SHUFFLE = "shuffle"

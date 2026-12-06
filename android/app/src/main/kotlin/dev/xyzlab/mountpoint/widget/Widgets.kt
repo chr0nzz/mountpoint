@@ -30,6 +30,8 @@ import androidx.glance.appwidget.components.CircleIconButton
 import androidx.glance.appwidget.components.Scaffold
 import androidx.glance.appwidget.components.SquareIconButton
 import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.lazy.LazyColumn
+import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
@@ -276,17 +278,24 @@ class NowPlayingLarge : MountpointWidget() {
                 PlainButton(R.drawable.widget_next, "Next", command(MediaCommand.NEXT), 52.dp)
             }
             if (state.upNext.isNotEmpty()) {
-                Column(GlanceModifier.fillMaxWidth().padding(top = 10.dp)) {
-                    Label("Up next", GlanceTheme.colors.primary, 12.sp, medium = true)
-                    state.upNext.take(3).forEach { n ->
-                        Row(GlanceModifier.fillMaxWidth().padding(top = 6.dp)) {
+                Label("Up next", GlanceTheme.colors.primary, 12.sp, medium = true, modifier = GlanceModifier.padding(top = 8.dp, bottom = 2.dp))
+                LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight()) {
+                    items(state.upNext, itemId = { it.id.hashCode().toLong() }) { n ->
+                        Row(
+                            GlanceModifier.fillMaxWidth().cornerRadius(12.dp)
+                                .clickable(actionRunCallback<MediaCommand>(actionParametersOf(MediaCommand.KEY to MediaCommand.JUMP, MediaCommand.ITEM to n.id)))
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Label(n.title, GlanceTheme.colors.onSurface, 14.sp, modifier = GlanceModifier.defaultWeight())
                             if (n.length.isNotEmpty()) Label(n.length, GlanceTheme.colors.onSurfaceVariant, 12.sp)
                         }
                     }
                 }
+                Spacer(GlanceModifier.height(8.dp))
+            } else {
+                Spacer(GlanceModifier.defaultWeight())
             }
-            Spacer(GlanceModifier.defaultWeight())
             Row(
                 GlanceModifier.fillMaxWidth().height(44.dp).cornerRadius(22.dp).background(GlanceTheme.colors.secondaryContainer)
                     .clickable(openApp(WidgetOpen.PLAY_ON)).padding(horizontal = 16.dp),
