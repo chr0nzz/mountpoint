@@ -256,6 +256,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    suspend fun sharesFor(server: Server, password: String?): Result<List<ShareEntry>> =
+        runCatching { mp.pool.sharesWith(server, password ?: server.id.takeIf { it.isNotEmpty() }?.let { mp.secrets.get(it) }) }
+
     suspend fun shares(server: Server): Load<List<ShareEntry>> =
         runCatching { mp.pool.shares(server) }.fold({ Load.Ready(it) }, { Load.Failed(it.message ?: "Could not list shares") })
 

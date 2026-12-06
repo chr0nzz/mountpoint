@@ -288,7 +288,7 @@ private fun Routes(vm: AppViewModel, nav: NavHostController, onFile: (Server, Lo
         composable<SettingsRoute> { SettingsScreen(vm) }
         composable<AddServerRoute> { e ->
             val r = e.toRoute<AddServerRoute>()
-            AddServerScreen(vm, r.id, onDone = { nav.popBackStack() }, onClose = { nav.popBackStack() })
+            AddServerScreen(vm, r.id, onDone = { nav.popBackStack() }, onClose = { nav.popBackStack() }, onRemoved = { nav.popBackStack(BrowseRoute, inclusive = false) })
         }
         composable<SharesRoute> { e ->
             val r = e.toRoute<SharesRoute>()

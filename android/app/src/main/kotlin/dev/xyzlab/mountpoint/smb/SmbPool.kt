@@ -172,8 +172,10 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
         probe.address
     }
 
-    suspend fun shares(server: Server): List<ShareEntry> = probing(server, password(server.id)) { l ->
-        preferred[server.id] = l.address
+    suspend fun shares(server: Server): List<ShareEntry> = sharesWith(server, password(server.id))
+
+    suspend fun sharesWith(server: Server, secret: String?): List<ShareEntry> = probing(server, secret) { l ->
+        if (server.id.isNotEmpty()) preferred[server.id] = l.address
         try {
             val transport = SMBTransportFactories.SRVSVC.getTransport(l.session)
             ServerService(transport).shares1
