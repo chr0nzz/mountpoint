@@ -66,6 +66,7 @@ import android.content.Intent
 import androidx.compose.runtime.LaunchedEffect
 import dev.xyzlab.mountpoint.ui.icons.MpIcons
 import dev.xyzlab.mountpoint.ui.settings.SettingsScreen
+import dev.xyzlab.mountpoint.ui.theme.AppIcon
 import dev.xyzlab.mountpoint.ui.theme.MountpointTheme
 import kotlinx.serialization.Serializable
 
@@ -102,6 +103,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by vm.settings.collectAsState()
             val s = settings ?: return@setContent
+            LaunchedEffect(s.appearance) { AppIcon.splash(this@MainActivity, s.appearance) }
             MountpointTheme(s.appearance) {
                 Surface(Modifier.fillMaxSize()) { App(vm) }
             }

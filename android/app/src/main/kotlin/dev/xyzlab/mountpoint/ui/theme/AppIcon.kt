@@ -1,8 +1,10 @@
 package dev.xyzlab.mountpoint.ui.theme
 
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import dev.xyzlab.mountpoint.R
 
 object AppIcon {
     fun hueSat(argb: Int): Pair<Float, Float> {
@@ -35,13 +37,27 @@ object AppIcon {
 
     fun wallpaperAccent(context: Context): Accent = nearest(context.getColor(android.R.color.system_accent1_500))
 
-    fun sync(context: Context, appearance: Appearance) {
-        val accent = when {
-            !appearance.matchIcon -> Accent.Default
-            appearance.dynamicColor -> wallpaperAccent(context)
-            else -> appearance.accent
-        }
-        apply(context, accent)
+    fun target(context: Context, appearance: Appearance): Accent = when {
+        !appearance.matchIcon -> Accent.Default
+        appearance.dynamicColor -> wallpaperAccent(context)
+        else -> appearance.accent
+    }
+
+    fun sync(context: Context, appearance: Appearance) = apply(context, target(context, appearance))
+
+    fun splashTheme(accent: Accent): Int = when (accent) {
+        Accent.Mint -> R.style.Theme_Mountpoint_Start_Mint
+        Accent.Blue -> R.style.Theme_Mountpoint_Start_Blue
+        Accent.Indigo -> R.style.Theme_Mountpoint_Start_Indigo
+        Accent.Violet -> R.style.Theme_Mountpoint_Start_Violet
+        Accent.Coral -> R.style.Theme_Mountpoint_Start_Coral
+        Accent.Amber -> R.style.Theme_Mountpoint_Start_Amber
+        Accent.Lime -> R.style.Theme_Mountpoint_Start_Lime
+        Accent.Graphite -> R.style.Theme_Mountpoint_Start_Graphite
+    }
+
+    fun splash(activity: Activity, appearance: Appearance) {
+        runCatching { activity.splashScreen.setSplashScreenTheme(splashTheme(target(activity, appearance))) }
     }
 
     fun alias(accent: Accent) = "dev.xyzlab.mountpoint.Launcher${accent.name}"

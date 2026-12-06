@@ -9,6 +9,55 @@
         <item name="windowSplashScreenBackground">@color/ink</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_mint</item>
         <item name="windowSplashScreenIconBackgroundColor">@color/icon_mint</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/icon_mint</item>
         <item name="postSplashScreenTheme">@style/Theme.Mountpoint</item>
+    </style>
+
+    <style name="Theme.Mountpoint.Start.Mint">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_mint</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/icon_mint</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/icon_mint</item>
+    </style>
+
+    <style name="Theme.Mountpoint.Start.Blue">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_blue</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/icon_blue</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/icon_blue</item>
+    </style>
+
+    <style name="Theme.Mountpoint.Start.Indigo">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_indigo</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/icon_indigo</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/icon_indigo</item>
+    </style>
+
+    <style name="Theme.Mountpoint.Start.Violet">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_violet</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/icon_violet</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/icon_violet</item>
+    </style>
+
+    <style name="Theme.Mountpoint.Start.Coral">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_coral</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/icon_coral</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/icon_coral</item>
+    </style>
+
+    <style name="Theme.Mountpoint.Start.Amber">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_amber</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/icon_amber</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/icon_amber</item>
+    </style>
+
+    <style name="Theme.Mountpoint.Start.Lime">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_lime</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/icon_lime</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/icon_lime</item>
+    </style>
+
+    <style name="Theme.Mountpoint.Start.Graphite">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_graphite</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/icon_graphite</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/icon_graphite</item>
     </style>
 </resources>
