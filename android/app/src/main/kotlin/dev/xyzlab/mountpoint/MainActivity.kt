@@ -97,6 +97,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleOpen(intent: android.content.Intent?) {
+        if (intent?.action == android.content.Intent.ACTION_SEND || intent?.action == android.content.Intent.ACTION_SEND_MULTIPLE) {
+            val uris = if (intent.action == android.content.Intent.ACTION_SEND) {
+                listOfNotNull(androidx.core.content.IntentCompat.getParcelableExtra(intent, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java))
+            } else {
+                androidx.core.content.IntentCompat.getParcelableArrayListExtra(intent, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java).orEmpty()
+            }
+            intent.action = null
+            if (uris.isNotEmpty()) {
+                vm.prepareUpload(uris)
+                vm.opening.value = "upload"
+            }
+            return
+        }
         val what = intent?.getStringExtra(dev.xyzlab.mountpoint.widget.WidgetOpen.EXTRA) ?: return
         intent.removeExtra(dev.xyzlab.mountpoint.widget.WidgetOpen.EXTRA)
         vm.opening.value = what
@@ -143,6 +156,10 @@ fun App(vm: AppViewModel) {
         vm.opening.collect { what ->
             if (what == null) return@collect
             vm.opening.value = null
+            if (what == "upload") {
+                if (nav.currentDestination?.hasRoute(CopyRoute::class) != true) nav.navigate(CopyRoute)
+                return@collect
+            }
             if (what == dev.xyzlab.mountpoint.widget.WidgetOpen.PLAY_ON) vm.playOnRequest.value = true
             if (nav.currentDestination?.hasRoute(MusicRoute::class) != true) nav.navigate(MusicRoute)
         }

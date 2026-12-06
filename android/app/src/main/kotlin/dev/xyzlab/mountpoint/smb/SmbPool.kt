@@ -14,6 +14,7 @@ import com.hierynomus.smbj.share.DiskShare
 import com.hierynomus.smbj.share.File
 import com.rapid7.client.dcerpc.mssrvs.ServerService
 import com.rapid7.client.dcerpc.transport.SMBTransportFactories
+import dev.xyzlab.mountpoint.data.FileNames
 import dev.xyzlab.mountpoint.data.Location
 import dev.xyzlab.mountpoint.data.RemoteFile
 import dev.xyzlab.mountpoint.data.RemotePath
@@ -325,6 +326,39 @@ class SmbPool(private val password: (String) -> String?, connectSeconds: Long = 
             path = RemotePath.join(path, part)
             val smb = RemotePath.toSmb(path)
             if (!s.folderExists(smb)) s.mkdir(smb)
+        }
+    }
+
+    suspend fun createFolder(server: Server, parent: Location, name: String): Location {
+        FileNames.problem(name)?.let { throw SmbException(it) }
+        val target = parent.child(name.trim())
+        return retrying(server, Lane.Browse) { l ->
+            val s = share(l, parent.share)
+            val smb = RemotePath.toSmb(target.path)
+            if (s.folderExists(smb) || s.fileExists(smb)) throw SmbException("Something called ${name.trim()} is already here")
+            s.mkdir(smb)
+            target
+        }
+    }
+
+    suspend fun rename(server: Server, location: Location, name: String): Location {
+        FileNames.problem(name)?.let { throw SmbException(it) }
+        val parent = location.parent() ?: throw SmbException("A share can't be renamed")
+        val target = parent.child(name.trim())
+        if (target.path == location.path) return location
+        return retrying(server, Lane.Browse) { l ->
+            val s = share(l, location.share)
+            val to = RemotePath.toSmb(target.path)
+            if (!target.path.equals(location.path, ignoreCase = true) && (s.folderExists(to) || s.fileExists(to))) throw SmbException("Something called ${name.trim()} is already here")
+            s.open(
+                RemotePath.toSmb(location.path),
+                EnumSet.of(AccessMask.DELETE, AccessMask.GENERIC_READ),
+                null,
+                SMB2ShareAccess.ALL,
+                SMB2CreateDisposition.FILE_OPEN,
+                null,
+            ).use { it.rename(to, false) }
+            target
         }
     }
 

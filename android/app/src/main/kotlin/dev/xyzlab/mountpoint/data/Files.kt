@@ -45,6 +45,27 @@ data class Location(val serverId: String, val share: String, val path: String = 
     val crumbs: List<String> get() = listOf(share) + path.split('/').filter { it.isNotEmpty() }
 }
 
+object FileNames {
+    private val forbidden = setOf('\\', '/', ':', '*', '?', '"', '<', '>', '|')
+
+    fun problem(name: String): String? {
+        val n = name.trim()
+        return when {
+            n.isEmpty() -> "Enter a name"
+            n == "." || n == ".." -> "That name isn't allowed"
+            n.any { it in forbidden || it.code < 32 } -> "Names can't contain \\ / : * ? \" < > |"
+            n.endsWith('.') -> "Names can't end with a dot"
+            n.length > 255 -> "That name is too long"
+            else -> null
+        }
+    }
+
+    fun clean(name: String): String {
+        val n = name.map { if (it in forbidden || it.code < 32) '_' else it }.joinToString("").trim().trimEnd('.')
+        return n.ifEmpty { "file" }.take(255)
+    }
+}
+
 object RemotePath {
     fun join(parent: String, name: String): String {
         require(name.isNotEmpty() && name != "." && name != ".." && !name.contains('/') && !name.contains('\\')) { "Bad name" }

@@ -127,6 +127,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (picks.isNotEmpty()) mp.transfers.enqueue(target, picks)
     }
 
+    val changed = mp.transfers.changed
+    private val _pendingUpload = MutableStateFlow<List<android.net.Uri>>(emptyList())
+    val pendingUpload: StateFlow<List<android.net.Uri>> = _pendingUpload.asStateFlow()
+
+    fun prepareUpload(uris: List<android.net.Uri>) {
+        _pendingUpload.value = uris
+    }
+
+    fun upload(server: Server, folder: Location, uris: List<android.net.Uri>) {
+        mp.transfers.upload(server, folder, uris)
+    }
+
+    fun uploadPending(server: Server, folder: Location) {
+        upload(server, folder, _pendingUpload.value)
+        _pendingUpload.value = emptyList()
+    }
+
+    suspend fun createFolder(server: Server, parent: Location, name: String): Result<Location> =
+        runCatching { mp.pool.createFolder(server, parent, name) }.recoverCatching { throw Exception(it.message ?: "Could not create the folder") }
+
+    suspend fun rename(server: Server, location: Location, name: String): Result<Location> =
+        runCatching { mp.pool.rename(server, location, name) }.recoverCatching { throw Exception(it.message ?: "Could not rename") }
+
+    suspend fun delete(picks: List<Pick>): Result<Int> = runCatching {
+        var done = 0
+        for (p in picks) {
+            mp.pool.delete(p.server, p.location)
+            done++
+        }
+        done
+    }.recoverCatching { throw Exception(it.message ?: "Could not delete") }
+
     fun prepareCopy(picks: List<Pick>) {
         _pendingCopy.value = picks
     }

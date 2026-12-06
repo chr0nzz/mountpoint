@@ -32,6 +32,18 @@
             android:resizeableActivity="true"
             android:windowSoftInputMode="adjustResize" />
         <activity-alias
+            android:name=".ShareTarget"
+            android:exported="true"
+            android:label="@string/share_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
             android:name=".LauncherMint"
             android:enabled="true"
             android:exported="true"

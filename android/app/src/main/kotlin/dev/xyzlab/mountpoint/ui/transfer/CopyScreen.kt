@@ -48,6 +48,8 @@ import dev.xyzlab.mountpoint.ui.icons.ServerIcon
 @Composable
 fun CopyScreen(vm: AppViewModel, onDone: () -> Unit) {
     val picks by vm.pendingCopy.collectAsState()
+    val uploads by vm.pendingUpload.collectAsState()
+    val uploading = uploads.isNotEmpty()
     val servers by vm.servers.collectAsState()
     var server by remember { mutableStateOf<Server?>(null) }
     var location by remember { mutableStateOf<Location?>(null) }
@@ -60,7 +62,7 @@ fun CopyScreen(vm: AppViewModel, onDone: () -> Unit) {
             l != null && l.path.isNotEmpty() -> location = l.parent()
             l != null -> location = null
             server != null -> server = null
-            else -> onDone()
+            else -> { vm.prepareUpload(emptyList()); onDone() }
         }
     }
     BackHandler { up() }
@@ -89,7 +91,7 @@ fun CopyScreen(vm: AppViewModel, onDone: () -> Unit) {
             TopAppBar(
                 title = {
                     Column {
-                        Text("Copy ${if (picks.isEmpty()) "" else Plan.title(picks)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (uploading) "Upload ${if (uploads.size == 1) "1 file" else "${uploads.size} files"}" else "Copy ${if (picks.isEmpty()) "" else Plan.title(picks)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             (listOfNotNull(server?.name) + (location?.crumbs ?: emptyList())).joinToString(" › ").ifEmpty { "Pick a server" },
                             style = MaterialTheme.typography.bodySmall,
@@ -108,8 +110,11 @@ fun CopyScreen(vm: AppViewModel, onDone: () -> Unit) {
             if (s != null && l != null) {
                 Surface(tonalElevation = 3.dp) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Copy into ${l.name}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Button(onClick = { ask(); vm.copyTo(s, l); onDone() }, enabled = picks.isNotEmpty()) { Text("Copy here") }
+                        Text("${if (uploading) "Upload to" else "Copy into"} ${l.name}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Button(
+                            onClick = { ask(); if (uploading) vm.uploadPending(s, l) else vm.copyTo(s, l); onDone() },
+                            enabled = picks.isNotEmpty() || uploading,
+                        ) { Text(if (uploading) "Upload here" else "Copy here") }
                     }
                 }
             }
@@ -125,7 +130,7 @@ fun CopyScreen(vm: AppViewModel, onDone: () -> Unit) {
                     Load.Loading -> LinearWavyProgressIndicator(Modifier.align(Alignment.Center))
                     is Load.Failed -> Empty(MpIcons.Server, "Can't open this", r.reason)
                     is Load.Ready -> if (r.value.isEmpty()) {
-                        Empty(MpIcons.Folder, "No folders", if (location == null) "No shares on this server." else "Copy here, or go back.")
+                        Empty(MpIcons.Folder, "No folders", if (location == null) "No shares on this server." else if (uploading) "Upload here, or go back." else "Copy here, or go back.")
                     } else {
                         LazyColumn {
                             items(r.value, key = { it.second.share + "/" + it.second.path }) { (name, l) -> Pickable(MpIcons.Folder, name, null) { location = l } }

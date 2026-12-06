@@ -218,4 +218,29 @@ class SmbPoolTest {
         assertEquals(target.substringBefore(':'), pool.test(s, "mountpoint-test"))
         assertEquals(null, pool.addressInUse("ok"))
     }
+
+    @Test
+    fun createsRenamesAndDeletesFolders() = runBlocking<Unit> {
+        val s = server("ok")
+        val root = Location("ok", "Media", "mp-edit-${System.nanoTime()}")
+        pool.mkdirs(s, root)
+        val made = pool.createFolder(s, root, " Holiday 2026 ")
+        assertEquals(root.path + "/Holiday 2026", made.path)
+        assertTrue(pool.exists(s, made))
+        assertEquals("Something called Holiday 2026 is already here", runCatching { pool.createFolder(s, root, "Holiday 2026") }.exceptionOrNull()?.message)
+        assertEquals("Names can't contain \\ / : * ? \" < > |", runCatching { pool.createFolder(s, root, "a/b") }.exceptionOrNull()?.message)
+        val file = root.copy(path = made.path + "/note.txt")
+        pool.upload(s, file, "hello".byteInputStream())
+        val renamed = pool.rename(s, file, "notes.txt")
+        assertTrue(pool.exists(s, renamed))
+        assertFalse(pool.exists(s, file))
+        val cased = pool.rename(s, made, "holiday 2026")
+        assertEquals(listOf("holiday 2026"), pool.list(s, root).map { it.name })
+        pool.upload(s, root.copy(path = root.path + "/other.txt"), "x".byteInputStream())
+        assertEquals("Something called other.txt is already here", runCatching { pool.rename(s, cased, "other.txt") }.exceptionOrNull()?.message)
+        pool.delete(s, cased)
+        assertFalse(pool.exists(s, cased))
+        pool.delete(s, root)
+        assertFalse(pool.exists(s, root))
+    }
 }

@@ -8,6 +8,7 @@ import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,6 +54,8 @@ fun ActionSheet(
     onDismiss: () -> Unit,
     onCopy: () -> Unit,
     onInfo: (() -> Unit)? = null,
+    onRename: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val ask = rememberNotificationAsk()
@@ -75,8 +78,8 @@ fun ActionSheet(
         onDismiss()
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(bottom = 24.dp)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 24.dp)) {
             Column(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
                 Text(if (picks.size == 1) picks[0].file.name else "${picks.size} items", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -96,7 +99,10 @@ fun ActionSheet(
             HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
             Row(MpIcons.Server, "Copy to another server", null) { onCopy(); onDismiss() }
             Row(MpIcons.Offline, "Keep offline", "Available without a connection") { go(Target.Offline) }
+            if (onRename != null || onDelete != null || onInfo != null) HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
+            if (onRename != null) Row(MpIcons.Edit, "Rename", null) { onRename(); onDismiss() }
             if (onInfo != null) Row(MpIcons.Info, "Info", null) { onInfo(); onDismiss() }
+            if (onDelete != null) Row(MpIcons.Trash, "Delete", "Removes it from the server") { onDelete(); onDismiss() }
         }
     }
 }

@@ -13,6 +13,7 @@ import androidx.core.content.FileProvider
 import dev.xyzlab.mountpoint.data.AppDatabase
 import dev.xyzlab.mountpoint.data.FileKind
 import dev.xyzlab.mountpoint.data.Location
+import dev.xyzlab.mountpoint.data.FileNames
 import dev.xyzlab.mountpoint.data.OfflineFile
 import dev.xyzlab.mountpoint.data.RemoteFile
 import dev.xyzlab.mountpoint.data.RemotePath
@@ -48,6 +49,7 @@ sealed interface Target {
     data object Open : Target { override val verb = "Opened" }
     data class Copy(val server: Server, val folder: Location) : Target { override val verb = "Copied to ${server.name}" }
     data object Offline : Target { override val verb = "Kept offline" }
+    data class Upload(val server: Server, val folder: Location) : Target { override val verb = "Uploaded to ${server.name}" }
 }
 
 data class Pick(val server: Server, val location: Location, val file: RemoteFile)
@@ -66,6 +68,7 @@ data class TransferJob(
     val fileCount: Int = 0,
     val skipped: Int = 0,
     val message: String = "",
+    val sources: List<Uri> = emptyList(),
 ) {
     val fraction: Float get() = if (total <= 0) 0f else (bytes.toFloat() / total).coerceIn(0f, 1f)
     val active: Boolean get() = state == JobState.Queued || state == JobState.Running
@@ -123,6 +126,8 @@ class TransferManager(
     val jobs: StateFlow<List<TransferJob>> = _jobs.asStateFlow()
     private val _shares = MutableSharedFlow<ShareReady>(extraBufferCapacity = 4)
     val shares: SharedFlow<ShareReady> = _shares.asSharedFlow()
+    private val _changed = MutableSharedFlow<Location>(extraBufferCapacity = 8)
+    val changed: SharedFlow<Location> = _changed.asSharedFlow()
     val history = db.transfers().recent()
 
     val offlineRoot: File get() = File(context.filesDir, "offline")
@@ -148,6 +153,51 @@ class TransferManager(
         return id
     }
 
+    fun upload(server: Server, folder: Location, uris: List<Uri>): String? {
+        if (uris.isEmpty()) return null
+        val id = UUID.randomUUID().toString()
+        val first = displayName(uris[0]) ?: "file"
+        val title = if (uris.size == 1) first else "${uris.size} files"
+        _jobs.update { it + TransferJob(id, title, Target.Upload(server, folder), emptyList(), sources = uris) }
+        queue.trySend(id)
+        ContextCompat.startForegroundService(context, Intent(context, TransferService::class.java))
+        return id
+    }
+
+    private fun displayName(uri: Uri): String? = runCatching {
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/')
+
+    private fun sizeOf(uri: Uri): Long = runCatching {
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
+        }
+    }.getOrNull() ?: 0L
+
+    private suspend fun runUpload(id: String, t: Target.Upload, sources: List<Uri>) {
+        val items = sources.map { u -> Triple(u, FileNames.clean(displayName(u) ?: "file"), sizeOf(u)) }
+        set(id) { it.copy(total = items.sumOf { i -> i.third }, fileCount = items.size) }
+        val taken = pool.list(t.server, t.folder, dev.xyzlab.mountpoint.smb.Lane.Transfers).map { it.name.lowercase() }.toMutableSet()
+        var base = 0L
+        for ((uri, name, size) in items) {
+            val unique = SmbPool.uniqueName(name) { it.lowercase() in taken }
+            taken += unique.lowercase()
+            val input = try {
+                context.contentResolver.openInputStream(uri)
+            } catch (e: SecurityException) {
+                null
+            } catch (e: java.io.IOException) {
+                null
+            } ?: throw SmbException("Could not read $name. Share it again from the other app.")
+            input.use { pool.upload(t.server, t.folder.child(unique), it, progress(id, base)) }
+            base += size
+            set(id) { it.copy(bytes = base, files = it.files + 1) }
+        }
+        _changed.tryEmit(t.folder)
+    }
+
     fun cancel(id: String) {
         val job = synchronized(running) { running[id] }
         if (job != null) job.cancel() else set(id) { it.copy(state = JobState.Cancelled) }
@@ -169,6 +219,13 @@ class TransferManager(
         if (start.state == JobState.Cancelled) return finish(start)
         set(id) { it.copy(state = JobState.Running) }
         try {
+            val upload = start.target as? Target.Upload
+            if (upload != null) {
+                runUpload(id, upload, start.sources)
+                set(id) { it.copy(state = JobState.Done, bytes = it.total) }
+                job(id)?.let { finish(it) }
+                return
+            }
             val planned = plan(start)
             val usable = if (start.target == Target.Gallery) planned.filter { Plan.galleryCollection(it.file.kind) != null } else planned
             set(id) { it.copy(total = usable.sumOf { p -> p.file.size }, fileCount = usable.size, skipped = planned.size - usable.size) }
@@ -183,6 +240,7 @@ class TransferManager(
                     Target.Share, Target.Open -> shared += toShareCache(id, p, base)
                     is Target.Copy -> toServer(t, p, id, base)
                     Target.Offline -> toOffline(p, id, base)
+                    is Target.Upload -> Unit
                 }
                 base += p.file.size
                 set(id) { it.copy(bytes = base, files = it.files + 1) }

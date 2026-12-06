@@ -42,6 +42,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.FloatingActionButtonMenuItem
+import androidx.compose.material3.ToggleFloatingActionButton
+import dev.xyzlab.mountpoint.data.FileNames
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -58,6 +67,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -79,7 +89,6 @@ import dev.xyzlab.mountpoint.ui.Load
 import dev.xyzlab.mountpoint.ui.components.Empty
 import dev.xyzlab.mountpoint.ui.components.KindTile
 import dev.xyzlab.mountpoint.ui.icons.MpIcons
-import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
@@ -116,6 +125,18 @@ fun FolderScreen(
     fun picks(paths: Set<String>) = if (server == null) emptyList() else loaded.filter { it.path in paths }.map { Pick(server, location.copy(path = it.path), it) }
     BackHandler(selecting) { picked = emptySet() }
     val selectedPath = selection?.takeIf { it.location.serverId == location.serverId && it.location.share == location.share }?.location?.path
+    var fabOpen by rememberSaveable { mutableStateOf(false) }
+    var naming by remember { mutableStateOf<Naming?>(null) }
+    var deleting by remember { mutableStateOf<List<Pick>?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val ask = dev.xyzlab.mountpoint.ui.transfer.rememberNotificationAsk()
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        if (uris.isNotEmpty() && server != null) { ask(); vm.upload(server, location, uris) }
+    }
+    val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty() && server != null) { ask(); vm.upload(server, location, uris) }
+    }
+    LaunchedEffect(location) { vm.changed.collect { if (it == location) reload++ } }
 
     LaunchedEffect(location, reload) {
         if (server == null) { load = Load.Failed("This server was removed"); return@LaunchedEffect }
@@ -140,6 +161,26 @@ fun FolderScreen(
     }
 
     Scaffold(
+        floatingActionButton = {
+            if (!selecting && server != null && load is Load.Ready && !(searching && search.query.isNotEmpty())) {
+                FloatingActionButtonMenu(
+                    expanded = fabOpen,
+                    button = {
+                        ToggleFloatingActionButton(checked = fabOpen, onCheckedChange = { fabOpen = it }) {
+                            Icon(if (fabOpen) MpIcons.Close else MpIcons.Plus, if (fabOpen) "Close" else "Add")
+                        }
+                    },
+                ) {
+                    FloatingActionButtonMenuItem(onClick = { fabOpen = false; naming = Naming.NewFolder }, text = { Text("New folder") }, icon = { Icon(MpIcons.Folder, null) })
+                    FloatingActionButtonMenuItem(
+                        onClick = { fabOpen = false; photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                        text = { Text("Upload photos and videos") },
+                        icon = { Icon(MpIcons.Image, null) },
+                    )
+                    FloatingActionButtonMenuItem(onClick = { fabOpen = false; documents.launch(arrayOf("*/*")) }, text = { Text("Upload files") }, icon = { Icon(MpIcons.File, null) })
+                }
+            }
+        },
         topBar = {
             if (selecting) TopAppBar(
                 navigationIcon = { IconButton(onClick = { picked = emptySet() }) { Icon(MpIcons.Close, "Clear selection") } },
@@ -265,7 +306,81 @@ fun FolderScreen(
             onDismiss = { sheet = null; picked = emptySet() },
             onCopy = { vm.prepareCopy(list); onCopy() },
             onInfo = if (list.size == 1) ({ info = list[0].file }) else null,
+            onRename = if (list.size == 1) ({ naming = Naming.Rename(list[0]) }) else null,
+            onDelete = { deleting = list },
         )
+    }
+
+    naming?.let { mode ->
+        var field by remember(mode) {
+            val start = if (mode is Naming.Rename) mode.pick.file.name else ""
+            val end = if (mode is Naming.Rename && !mode.pick.file.isDirectory) start.lastIndexOf('.').takeIf { it > 0 } ?: start.length else start.length
+            mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(start, androidx.compose.ui.text.TextRange(0, end)))
+        }
+        val text = field.text
+        val focus = remember(mode) { androidx.compose.ui.focus.FocusRequester() }
+        LaunchedEffect(mode) { focus.requestFocus() }
+        var error by remember(mode) { mutableStateOf<String?>(null) }
+        var working by remember(mode) { mutableStateOf(false) }
+        fun submit() {
+            val srv = server ?: return
+            val bad = FileNames.problem(text)
+            if (bad != null) { error = bad; return }
+            working = true
+            scope.launch {
+                val result = when (mode) {
+                    Naming.NewFolder -> vm.createFolder(srv, location, text)
+                    is Naming.Rename -> vm.rename(srv, mode.pick.location, text)
+                }
+                working = false
+                result.onSuccess { naming = null; picked = emptySet(); reload++ }.onFailure { error = it.message }
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { if (!working) naming = null },
+            title = { Text(if (mode is Naming.Rename) "Rename" else "New folder") },
+            text = {
+                OutlinedTextField(
+                    field, { field = it; error = null }, Modifier.fillMaxWidth().focusRequester(focus),
+                    singleLine = true,
+                    isError = error != null,
+                    supportingText = { error?.let { Text(it) } },
+                    label = { Text("Name") },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done, autoCorrectEnabled = false),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { submit() }),
+                )
+            },
+            confirmButton = { TextButton(onClick = ::submit, enabled = !working && text.isNotBlank()) { Text(if (mode is Naming.Rename) "Rename" else "Create") } },
+            dismissButton = { TextButton(onClick = { naming = null }, enabled = !working) { Text("Cancel") } },
+        )
+    }
+
+    deleting?.let { list ->
+        var working by remember(list) { mutableStateOf(false) }
+        val folders = list.count { it.file.isDirectory }
+        AlertDialog(
+            onDismissRequest = { if (!working) deleting = null },
+            title = { Text(if (list.size == 1) "Delete ${list[0].file.name}?" else "Delete ${list.size} items?") },
+            text = { Text(if (folders > 0) "Folders are deleted with everything inside. This can't be undone." else "This can't be undone.") },
+            confirmButton = {
+                TextButton(enabled = !working, onClick = {
+                    working = true
+                    scope.launch {
+                        val result = vm.delete(list)
+                        working = false
+                        deleting = null
+                        picked = emptySet()
+                        reload++
+                        result.onFailure { problem = it.message }
+                    }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }, enabled = !working) { Text("Cancel") } },
+        )
+    }
+
+    problem?.let { p ->
+        AlertDialog(onDismissRequest = { problem = null }, title = { Text("Something went wrong") }, text = { Text(p) }, confirmButton = { TextButton(onClick = { problem = null }) { Text("OK") } })
     }
 
     info?.let { f ->
@@ -287,6 +402,11 @@ fun FolderScreen(
             }
         }
     }
+}
+
+sealed interface Naming {
+    data object NewFolder : Naming
+    data class Rename(val pick: Pick) : Naming
 }
 
 @Composable

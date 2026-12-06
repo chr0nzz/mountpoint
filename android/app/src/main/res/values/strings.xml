@@ -22,4 +22,5 @@
     <string name="widget_large_description">Art, controls, speakers and up next</string>
     <string name="widget_pill">Pill</string>
     <string name="widget_pill_description">Title with Play On and play buttons</string>
+    <string name="share_label">Upload to server</string>
 </resources>
