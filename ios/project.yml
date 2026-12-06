@@ -53,6 +53,12 @@ targets:
           NSAllowsLocalNetworking: true
         NSPhotoLibraryAddUsageDescription: Mountpoint saves the photos and videos you choose to your library.
         UIBackgroundModes: [audio]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: File
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.item]
+        LSSupportsOpeningDocumentsInPlace: false
         CFBundleURLTypes:
           - CFBundleURLName: dev.xyzlab.mountpoint
             CFBundleURLSchemes: [mountpoint]

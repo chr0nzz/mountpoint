@@ -30,6 +30,7 @@ final class AppModel {
     var opened: OpenRequest?
     var showMusic = false
     var showPlayOn = false
+    var incoming: [URL] = []
     var quickLook: URL?
     var preparing: String?
 

@@ -263,6 +263,28 @@ actor SMBService {
         }
     }
 
+    func createFolder(_ server: Server, in parent: Location, name: String) async throws -> Location {
+        if let problem = FileNames.problem(name) { throw SMBError(message: problem) }
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        let target = try parent.child(trimmed)
+        if try await exists(server, target) { throw SMBError(message: "Something called \(trimmed) is already here") }
+        try await retrying(server, share: parent.share, lane: "transfer") { m in try await m.createDirectory(atPath: target.path) }
+        return target
+    }
+
+    func rename(_ server: Server, _ location: Location, to name: String) async throws -> Location {
+        if let problem = FileNames.problem(name) { throw SMBError(message: problem) }
+        guard let parent = location.parent else { throw SMBError(message: "A share can't be renamed") }
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        let target = try parent.child(trimmed)
+        if target.path == location.path { return location }
+        if target.path.lowercased() != location.path.lowercased(), try await exists(server, target) {
+            throw SMBError(message: "Something called \(trimmed) is already here")
+        }
+        try await retrying(server, share: location.share, lane: "transfer") { m in try await m.moveItem(atPath: location.path, toPath: target.path) }
+        return target
+    }
+
     func delete(_ server: Server, _ location: Location) async throws {
         try await retrying(server, share: location.share, lane: "transfer") { m in try await m.removeItem(atPath: location.path) }
     }

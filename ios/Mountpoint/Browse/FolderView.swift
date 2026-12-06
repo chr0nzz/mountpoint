@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 struct FolderView: View {
@@ -17,16 +18,45 @@ struct FolderView: View {
     @State private var selecting = false
     @State private var picked = Set<String>()
     @State private var copying: [Pick]?
+    @State private var naming: Naming?
+    @State private var newName = ""
+    @State private var nameError: String?
+    @State private var deleting: [Pick]?
+    @State private var problem: String?
+    @State private var photoItems: [PhotosPickerItem] = []
+    @State private var importing = false
+    @State private var preparing = false
+
+    enum Naming: Equatable {
+        case newFolder
+        case rename(Pick)
+    }
 
     var body: some View {
+        manage(main)
+    }
+
+    private var main: some View {
         let server = model.server(location.serverId)
-        content(server)
+        return content(server)
             .navigationTitle(selecting ? (picked.isEmpty ? "Select Items" : "\(picked.count) Selected") : location.name)
             .navigationSubtitle(([server?.name ?? ""] + location.crumbs.dropLast()).filter { !$0.isEmpty }.joined(separator: " › "))
             .searchable(text: $query, prompt: "Search \(location.name)")
             .onSubmit(of: .search) { if let server { model.startSearch(server, root: location, query: query) } }
             .onChange(of: query) { if query.isEmpty { model.clearSearch() } }
             .toolbar {
+                if !selecting, server != nil {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu("Add", systemImage: "plus") {
+                            Button("New Folder", systemImage: "folder.badge.plus") { newName = ""; nameError = nil; naming = .newFolder }
+                            PhotosPicker(selection: $photoItems, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current) {
+                                Label("Upload Photos and Videos", systemImage: "photo.on.rectangle")
+                            }
+                            Button("Upload Files", systemImage: "doc.badge.plus") { importing = true }
+                        }
+                        .accessibilityIdentifier("folder-add")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(selecting ? "Done" : "Select") {
                         selecting.toggle()
@@ -65,6 +95,11 @@ struct FolderView: View {
                                 .labelStyle(.iconOnly)
                                 .font(.title3)
                                 .frame(width: 52, height: 48)
+                            Button("Delete", systemImage: "trash", role: .destructive) { deleting = chosen }
+                                .labelStyle(.iconOnly)
+                                .font(.title3)
+                                .frame(width: 52, height: 48)
+                                .accessibilityIdentifier("action-delete")
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
@@ -177,6 +212,36 @@ struct FolderView: View {
         }
     }
 
+    private func manage(_ view: some View) -> some View {
+        view
+            .onChange(of: model.transfers.changed?.stamp) { if model.transfers.changed?.location == location { Task { await load() } } }
+            .onChange(of: photoItems) { uploadPhotos() }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                guard let server, case let .success(urls) = result else { return }
+                model.transfers.upload(server, to: location, files: urls)
+            }
+            .alert(naming == .newFolder ? "New Folder" : "Rename", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
+                TextField("Name", text: $newName).autocorrectionDisabled().textInputAutocapitalization(.never)
+                Button("Cancel", role: .cancel) { naming = nil }
+                Button(naming == .newFolder ? "Create" : "Rename") { submitName() }
+            } message: {
+                if let nameError { Text(nameError) }
+            }
+            .confirmationDialog(deleteTitle, isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+                Button("Delete", role: .destructive) { confirmDelete() }
+            } message: {
+                Text((deleting ?? []).contains { $0.file.isDirectory } ? "Folders are deleted with everything inside. This can't be undone." : "This can't be undone.")
+            }
+            .alert("Something Went Wrong", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+                Button("OK") { problem = nil }
+            } message: { Text(problem ?? "") }
+            .overlay(alignment: .top) {
+                if preparing { Label("Preparing photos", systemImage: "photo.stack").font(.footnote.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 8).glassEffect(.regular, in: .capsule).padding(.top, 4) }
+            }
+    }
+
+    private var server: Server? { model.server(location.serverId) }
+
     private func picks(_ paths: Set<String>) -> [Pick] {
         guard let server = model.server(location.serverId), case let .success(all)? = result else { return [] }
         return all.filter { paths.contains($0.path) }.map { Pick(server: server, location: location.with(path: $0.path), file: $0) }
@@ -192,7 +257,77 @@ struct FolderView: View {
         let one = picks([f.path])
         TransferActions(picks: one) { copying = one }
         Divider()
+        if let pick = one.first {
+            Button("Rename", systemImage: "pencil") {
+                newName = f.name
+                nameError = nil
+                naming = .rename(pick)
+            }
+        }
         Button("Info", systemImage: "info.circle") { info = f }
+        Button("Delete", systemImage: "trash", role: .destructive) { deleting = one }
+    }
+
+    private var deleteTitle: String {
+        guard let list = deleting else { return "" }
+        return list.count == 1 ? "Delete \(list[0].file.name)?" : "Delete \(list.count) items?"
+    }
+
+    private func submitName() {
+        guard let server, let mode = naming else { return }
+        if let problem = FileNames.problem(newName) {
+            nameError = problem
+            Task { @MainActor in naming = mode }
+            return
+        }
+        let name = newName
+        naming = nil
+        Task {
+            do {
+                switch mode {
+                case .newFolder: _ = try await model.smb.createFolder(server, in: location, name: name)
+                case let .rename(pick): _ = try await model.smb.rename(server, pick.location, to: name)
+                }
+                await load()
+            } catch {
+                problem = SMBError.describe(error).message
+            }
+        }
+    }
+
+    private func confirmDelete() {
+        guard let list = deleting else { return }
+        deleting = nil
+        finishSelecting()
+        Task {
+            do {
+                for p in list { try await model.smb.delete(p.server, p.location) }
+            } catch {
+                problem = SMBError.describe(error).message
+            }
+            await load()
+        }
+    }
+
+    private func uploadPhotos() {
+        guard let server, !photoItems.isEmpty else { return }
+        let items = photoItems
+        photoItems = []
+        preparing = true
+        let dir = model.transfers.uploadRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        Task {
+            var urls: [URL] = []
+            for item in items {
+                if let picked = try? await item.loadTransferable(type: PickedFile.self) {
+                    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                    let dest = dir.appendingPathComponent(UUID().uuidString, isDirectory: true).appendingPathComponent(picked.url.lastPathComponent)
+                    try? FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    if (try? FileManager.default.moveItem(at: picked.url, to: dest)) != nil { urls.append(dest) }
+                }
+            }
+            preparing = false
+            if urls.isEmpty { problem = "Those photos couldn't be read" } else { model.transfers.upload(server, to: location, files: urls) }
+        }
     }
 
     private func describe(_ f: RemoteFile) -> String {
@@ -218,6 +353,20 @@ struct FolderView: View {
     }
 }
 
+
+struct PickedFile: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .data) { received in
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Picked", isDirectory: true).appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let dest = dir.appendingPathComponent(received.file.lastPathComponent)
+            try FileManager.default.copyItem(at: received.file, to: dest)
+            return PickedFile(url: dest)
+        }
+    }
+}
 
 struct FileRow: View {
     var file: RemoteFile

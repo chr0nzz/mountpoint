@@ -13,6 +13,7 @@ struct Pick: Hashable, Sendable {
 enum TransferTarget: Hashable, Sendable {
     case photos, files, share, offline
     case copy(Server, Location)
+    case upload(Server, Location)
 
     var verb: String {
         switch self {
@@ -21,6 +22,7 @@ enum TransferTarget: Hashable, Sendable {
         case .share: "Shared"
         case .offline: "Kept offline"
         case let .copy(server, _): "Copied to \(server.name)"
+        case let .upload(server, _): "Uploaded to \(server.name)"
         }
     }
 
@@ -31,6 +33,7 @@ enum TransferTarget: Hashable, Sendable {
         case .share: "Preparing to share"
         case .offline: "Keeping offline"
         case let .copy(server, _): "Copying to \(server.name)"
+        case let .upload(server, _): "Uploading to \(server.name)"
         }
     }
 }
@@ -42,6 +45,7 @@ struct TransferJob: Identifiable, Sendable {
     var title: String
     var target: TransferTarget
     var picks: [Pick]
+    var sources: [URL] = []
     var state: JobState = .queued
     var bytes: Int64 = 0
     var total: Int64 = 0
@@ -142,6 +146,48 @@ final class TransferManager {
         return id
     }
 
+    var changed: (location: Location, stamp: UUID)?
+
+    func upload(_ server: Server, to folder: Location, files: [URL]) {
+        guard !files.isEmpty else { return }
+        let id = UUID().uuidString
+        let title = files.count == 1 ? files[0].lastPathComponent : "\(files.count) files"
+        let job = TransferJob(id: id, title: title, target: .upload(server, folder), picks: [], sources: files)
+        jobs.append(job)
+        queue.append(id)
+        startBackground(job)
+        if worker == nil { worker = Task { await drain() } }
+    }
+
+    private func runUpload(_ job: TransferJob, server: Server, folder: Location) async throws {
+        let sizes = job.sources.map { url -> Int64 in
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            return Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        update(job.id) {
+            $0.total = sizes.reduce(0, +)
+            $0.fileCount = job.sources.count
+        }
+        var taken = Set(try await smb.list(server, folder, lane: "transfer").map { $0.name.lowercased() })
+        var base: Int64 = 0
+        for (url, size) in zip(job.sources, sizes) {
+            try Task.checkCancellation()
+            let name = RemotePath.uniqueName(FileNames.clean(url.lastPathComponent)) { taken.contains($0.lowercased()) }
+            taken.insert(name.lowercased())
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard FileManager.default.isReadableFile(atPath: url.path) else { throw SMBError(message: "Could not read \(url.lastPathComponent). Share it again.") }
+            try await smb.upload(server, from: url, to: try folder.child(name), progress: progress(job.id, base: base))
+            base += size
+            update(job.id) {
+                $0.bytes = base
+                $0.files += 1
+            }
+        }
+        changed = (folder, UUID())
+    }
+
     func cancel(_ id: String) {
         if current?.id == id { current?.task.cancel() } else if let i = jobs.firstIndex(where: { $0.id == id }) {
             jobs[i].state = .cancelled
@@ -175,6 +221,8 @@ final class TransferManager {
     func removeOffline(path: String, in location: Location) {
         offline.filter { $0.serverId == location.serverId && $0.share == location.share && $0.path == path }.forEach { removeOffline($0) }
     }
+
+    var uploadRoot: URL { FileManager.default.temporaryDirectory.appendingPathComponent("Uploads", isDirectory: true) }
 
     func clearTemp() {
         try? FileManager.default.removeItem(at: tempRoot)
@@ -239,6 +287,15 @@ final class TransferManager {
     private func run(_ job: TransferJob) async {
         update(job.id) { $0.state = .running }
         do {
+            if case let .upload(server, folder) = job.target {
+                try await runUpload(job, server: server, folder: folder)
+                update(job.id) {
+                    $0.state = .done
+                    $0.bytes = $0.total
+                }
+                if let done = self.job(job.id) { finish(done) }
+                return
+            }
             let planned = try await plan(job)
             let usable = job.target == .photos ? planned.filter { TransferPlan.photoResource($0.file.name) != nil } : planned
             update(job.id) {
@@ -261,6 +318,7 @@ final class TransferManager {
                 case .files, .share: try await toStaging(p, staging: staging, id: job.id, base: base)
                 case let .copy(server, folder): try await toServer(server, folder, p, staging: staging, id: job.id, base: base)
                 case .offline: try await toOffline(p, id: job.id, base: base)
+                case .upload: break
                 }
                 base += p.file.size
                 update(job.id) {
@@ -304,6 +362,11 @@ final class TransferManager {
         if let task = background.removeValue(forKey: job.id) { task.setTaskCompleted(success: job.state == .done) }
         if job.target != .files, job.target != .share {
             try? FileManager.default.removeItem(at: tempRoot.appendingPathComponent(job.id))
+        }
+        if case .upload = job.target {
+            for url in job.sources where url.path.hasPrefix(uploadRoot.path) || url.path.contains("/Inbox/") {
+                try? FileManager.default.removeItem(at: url)
+            }
         }
     }
 

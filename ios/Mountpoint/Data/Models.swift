@@ -146,6 +146,26 @@ enum RemotePath {
     }
 }
 
+enum FileNames {
+    private static let forbidden: Set<Character> = ["\\", "/", ":", "*", "?", "\"", "<", ">", "|"]
+
+    static func problem(_ name: String) -> String? {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        if n.isEmpty { return "Enter a name" }
+        if n == "." || n == ".." { return "That name isn't allowed" }
+        if n.contains(where: { forbidden.contains($0) || ($0.asciiValue ?? 32) < 32 }) { return "Names can't contain \\ / : * ? \" < > |" }
+        if n.hasSuffix(".") { return "Names can't end with a dot" }
+        if n.count > 255 { return "That name is too long" }
+        return nil
+    }
+
+    static func clean(_ name: String) -> String {
+        var n = String(name.map { forbidden.contains($0) || ($0.asciiValue ?? 32) < 32 ? "_" : $0 }).trimmingCharacters(in: .whitespaces)
+        while n.hasSuffix(".") { n.removeLast() }
+        return n.isEmpty ? "file" : String(n.prefix(255))
+    }
+}
+
 struct RemoteFile: Hashable, Identifiable, Sendable {
     var name: String
     var path: String

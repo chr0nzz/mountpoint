@@ -81,6 +81,7 @@ struct CopyDestinationView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     var picks: [Pick]
+    var uploads: [URL] = []
     @State private var path: [Location] = []
 
     var body: some View {
@@ -90,11 +91,11 @@ struct CopyDestinationView: View {
                     Label { VStack(alignment: .leading) { Text(s.name).foregroundStyle(.primary); Text(s.host).font(.caption).foregroundStyle(.secondary) } } icon: { Image(systemName: ServerIcon(stored: s.icon).symbol) }
                 }
             }
-            .navigationTitle("Copy \(TransferPlan.title(picks))")
+            .navigationTitle(uploads.isEmpty ? "Copy \(TransferPlan.title(picks))" : (uploads.count == 1 ? "Upload \(uploads[0].lastPathComponent)" : "Upload \(uploads.count) Files"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
             .navigationDestination(for: Location.self) { loc in
-                DestinationFolder(location: loc, picks: picks) { dismiss() }
+                DestinationFolder(location: loc, picks: picks, uploads: uploads) { dismiss() }
             }
         }
     }
@@ -104,6 +105,7 @@ private struct DestinationFolder: View {
     @Environment(AppModel.self) private var model
     var location: Location
     var picks: [Pick]
+    var uploads: [URL] = []
     var done: () -> Void
     @State private var rows: Result<[Location], SMBError>?
 
@@ -114,7 +116,7 @@ private struct DestinationFolder: View {
             case nil: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case let .failure(e): ContentUnavailableView("Can't Open This", systemImage: "externaldrive.badge.exclamationmark", description: Text(e.message))
             case let .success(list) where list.isEmpty:
-                ContentUnavailableView("No Folders", systemImage: "folder", description: Text(location.share.isEmpty ? "No shares on this server." : "Copy here, or go back."))
+                ContentUnavailableView("No Folders", systemImage: "folder", description: Text(location.share.isEmpty ? "No shares on this server." : (uploads.isEmpty ? "Copy here, or go back." : "Upload here, or go back.")))
             case let .success(list):
                 List(list, id: \.self) { l in
                     NavigationLink(value: l) { Label(l.name, systemImage: "folder").foregroundStyle(.primary) }
@@ -125,8 +127,8 @@ private struct DestinationFolder: View {
         .toolbar {
             if let server, !location.share.isEmpty {
                 ToolbarItem(placement: .bottomBar) {
-                    Button("Copy Here") {
-                        model.transfers.enqueue(.copy(server, location), picks)
+                    Button(uploads.isEmpty ? "Copy Here" : "Upload Here") {
+                        if uploads.isEmpty { _ = model.transfers.enqueue(.copy(server, location), picks) } else { model.transfers.upload(server, to: location, files: uploads) }
                         done()
                     }
                     .buttonStyle(.glassProminent)
