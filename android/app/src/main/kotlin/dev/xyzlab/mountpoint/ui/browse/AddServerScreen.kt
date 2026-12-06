@@ -42,6 +42,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +59,13 @@ import dev.xyzlab.mountpoint.data.Server
 import dev.xyzlab.mountpoint.ui.AppViewModel
 import dev.xyzlab.mountpoint.ui.icons.MpIcons
 import kotlinx.coroutines.launch
+
+object LocalNetwork {
+    val permission: String? = if (android.os.Build.VERSION.SDK_INT >= 37) "android.permission.ACCESS_LOCAL_NETWORK" else null
+
+    fun granted(context: android.content.Context): Boolean =
+        permission == null || context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+}
 
 object ServerForm {
     fun validate(name: String, host: String, port: String): String? = when {
@@ -90,8 +101,12 @@ fun AddServerScreen(vm: AppViewModel, editId: String?, onDone: (String) -> Unit,
     val scope = rememberCoroutineScope()
     val keepsPassword = existing != null && vm.hasPassword(existing.id)
 
-    DisposableEffect(Unit) {
-        vm.startDiscovery()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var canScan by remember { mutableStateOf(LocalNetwork.granted(context)) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { canScan = it }
+    LaunchedEffect(Unit) { if (existing == null && !canScan) LocalNetwork.permission?.let { ask.launch(it) } }
+    DisposableEffect(canScan, existing) {
+        if (existing == null && canScan) vm.startDiscovery()
         onDispose { vm.stopDiscovery() }
     }
 
