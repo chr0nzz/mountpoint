@@ -18,11 +18,6 @@ struct WidgetOutputInfo: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
-struct WidgetLyric: Codable, Hashable, Sendable {
-    var time: TimeInterval
-    var text: String
-}
-
 struct NowPlayingSnapshot: Codable, Hashable, Sendable {
     var hasMedia = false
     var title = ""
@@ -37,7 +32,6 @@ struct NowPlayingSnapshot: Codable, Hashable, Sendable {
     var outputKind = "phone"
     var outputs: [WidgetOutputInfo] = []
     var upNext: [String] = []
-    var lyrics: [WidgetLyric] = []
     var accent = Accent.default.rawValue
     var artVersion = 0
 
@@ -49,21 +43,14 @@ struct NowPlayingSnapshot: Codable, Hashable, Sendable {
         return min(max(0, date.timeIntervalSince(updatedAt) + position), max(duration, 0))
     }
 
-    func lyricIndex(at date: Date) -> Int? {
-        let t = position(at: date)
-        return lyrics.lastIndex { $0.time <= t }
-    }
-
     static let sample = NowPlayingSnapshot(
-        hasMedia: true, title: "Holocene", artist: "Bon Iver", album: "Bon Iver, Bon Iver", format: "FLAC",
-        playing: true, position: 114, duration: 337, updatedAt: .now, output: "Kitchen", outputKind: "speaker",
+        hasMedia: true, title: "Paper Moons", artist: "The Night Office", album: "Small Hours", format: "FLAC",
+        playing: true, position: 114, duration: 237, updatedAt: .now, output: "Kitchen", outputKind: "speaker",
         outputs: [
             WidgetOutputInfo(id: "phone", name: "This iPhone", detail: "", kind: "phone", active: false),
             WidgetOutputInfo(id: "upnp:k", name: "Kitchen", detail: "Sonos", kind: "speaker", active: true),
-            WidgetOutputInfo(id: "cast:t", name: "Office TV", detail: "Chromecast", kind: "tv", active: false),
         ],
-        upNext: ["Perth", "Minnesota, WI", "Towers"],
-        lyrics: [WidgetLyric(time: 100, text: "the porch light hums a song"), WidgetLyric(time: 110, text: "we walked home under paper moons"), WidgetLyric(time: 120, text: "and nobody knew the words")]
+        upNext: ["Porch Light", "Slow Signal", "Last Train"]
     )
 }
 

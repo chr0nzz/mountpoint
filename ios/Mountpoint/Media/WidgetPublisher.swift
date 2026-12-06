@@ -23,7 +23,7 @@ final class WidgetPublisher {
         guard let music else { return }
         let output = playOn?.activeName ?? "iPhone"
         let art = music.artwork.map(ObjectIdentifier.init)
-        let sig = [music.current?.id ?? "", music.title, music.artist, music.album, String(music.playing), output, String(music.lyrics.count), String(music.position), art.map { "\($0.hashValue)" } ?? "", String(music.duration.rounded())].joined(separator: "|")
+        let sig = [music.current?.id ?? "", music.title, music.artist, music.album, String(music.playing), output, String(music.position), art.map { "\($0.hashValue)" } ?? "", String(music.duration.rounded())].joined(separator: "|")
         let expected = lastPlaying ? lastPosition + Date.now.timeIntervalSince(lastAt) : lastPosition
         let jumped = abs(expected - music.elapsed) > 2.5
         guard sig != signature || jumped else { return }
@@ -66,7 +66,6 @@ final class WidgetPublisher {
             }
         }
         snap.upNext = music.upNext
-        snap.lyrics = music.lyrics.map { WidgetLyric(time: $0.time, text: $0.text) }
         snap.accent = accent
         snap.artVersion = artVersion
         WidgetStore.write(snap)

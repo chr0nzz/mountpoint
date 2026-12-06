@@ -17,17 +17,6 @@ struct WidgetDataTests {
         #expect(s.position(at: Date(timeIntervalSince1970: 1010)) == 100)
     }
 
-    @Test func picksTheLyricLine() {
-        var s = NowPlayingSnapshot.sample
-        s.updatedAt = Date(timeIntervalSince1970: 0)
-        s.position = 0
-        s.playing = true
-        #expect(s.lyricIndex(at: Date(timeIntervalSince1970: 50)) == nil)
-        #expect(s.lyricIndex(at: Date(timeIntervalSince1970: 105)) == 0)
-        #expect(s.lyricIndex(at: Date(timeIntervalSince1970: 115)) == 1)
-        #expect(s.lyricIndex(at: Date(timeIntervalSince1970: 500)) == 2)
-    }
-
     @Test func roundTripsThroughJSON() throws {
         let s = NowPlayingSnapshot.sample
         let back = try JSONDecoder().decode(NowPlayingSnapshot.self, from: JSONEncoder().encode(s))
