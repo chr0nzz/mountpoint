@@ -86,15 +86,12 @@ class Playlists(private val app: MountpointApp) {
         return l.serverId == location.serverId && l.share.equals(location.share, ignoreCase = true)
     }
 
-    private suspend fun entries(location: Location, items: List<MediaItem>): List<M3uEntry> = coroutineScope {
-        val gate = Semaphore(4)
-        items.map { item -> async { gate.withPermit { entry(location, item) } } }.awaitAll().filterNotNull()
-    }
+    private fun entries(location: Location, items: List<MediaItem>): List<M3uEntry> = items.mapNotNull { entry(location, it) }
 
-    private suspend fun entry(location: Location, item: MediaItem): M3uEntry? {
+    private fun entry(location: Location, item: MediaItem): M3uEntry? {
         val l = item.localConfiguration?.uri?.let { MediaUri.parse(it) } ?: return null
         if (!accepts(location, item)) return null
-        val tags = app.playOn.tags.cached(l) ?: runCatching { app.playOn.tags.read(l) }.getOrNull()
+        val tags = app.playOn.tags.cached(l)
         val md = Tags.merge(item.mediaMetadata, tags)
         val title = (md.title ?: md.displayTitle)?.toString()
         val artist = md.artist?.toString()

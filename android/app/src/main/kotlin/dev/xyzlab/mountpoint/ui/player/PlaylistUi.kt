@@ -242,7 +242,7 @@ fun PlaylistScreen(vm: AppViewModel, start: Location, onBack: () -> Unit, onOpen
                                     .onFailure { vm.notify(it.message ?: "Could not save") }
                                 saving = false
                             }
-                        }) { Text("Save") }
+                        }) { Text(if (saving) "Saving…" else "Save") }
                     } else if (doc != null) {
                         IconButton(onClick = { rows = keyed(doc.songs) { it.entry.path }; editing = true }) { Icon(MpIcons.Edit, "Edit") }
                         Box {

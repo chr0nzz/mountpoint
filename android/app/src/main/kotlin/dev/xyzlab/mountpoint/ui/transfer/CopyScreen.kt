@@ -77,7 +77,7 @@ fun CopyScreen(vm: AppViewModel, onDone: () -> Unit) {
             l != null && l.path.isNotEmpty() -> location = l.parent()
             l != null -> location = null
             server != null -> server = null
-            else -> { vm.prepareUpload(emptyList()); onDone() }
+            else -> { vm.prepareUpload(emptyList()); vm.prepareCopy(emptyList()); vm.preparePlaylist(emptyList()); onDone() }
         }
     }
     BackHandler { up() }
@@ -182,7 +182,7 @@ fun CopyScreen(vm: AppViewModel, onDone: () -> Unit) {
                         vm.createPlaylist(srv, target, name.text).onSuccess { naming = false; onDone() }.onFailure { error = it.message }
                         saving = false
                     }
-                }) { Text("Save") }
+                }) { Text(if (saving) "Saving…" else "Save") }
             },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { naming = false }) { Text("Cancel") } },
         )
