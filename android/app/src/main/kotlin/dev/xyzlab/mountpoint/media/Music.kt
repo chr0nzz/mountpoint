@@ -33,6 +33,7 @@ data class NowPlaying(
     val remote: Boolean = false,
     val volume: Int = 0,
     val speed: Float = 1f,
+    val book: Boolean = false,
 ) {
     val active: Boolean get() = item != null
     val fraction: Float get() = if (durationMs <= 0) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
@@ -90,6 +91,7 @@ class Music(private val context: Context, private val scope: CoroutineScope) {
             error = p.playerError?.let { e -> if (e.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_REMOTE_ERROR) e.message ?: "Can't play on this speaker" else "Can't play this file" },
             remote = p.deviceInfo.playbackType == androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_REMOTE,
             speed = p.playbackParameters.speed,
+            book = Books.isBook(p.currentMediaItem),
             volume = p.deviceInfo.maxVolume.takeIf { it > 0 }?.let { max -> p.deviceVolume * 100 / max } ?: 0,
         )
     }
@@ -129,6 +131,23 @@ class Music(private val context: Context, private val scope: CoroutineScope) {
     }
 
     fun speed(value: Float) = connect { it.setPlaybackSpeed(value); publish(it) }
+
+    fun back() = connect { it.seekTo((it.currentPosition - Books.BACK_MS).coerceAtLeast(0)); publish(it) }
+
+    fun forward() = connect { c ->
+        val d = c.duration
+        c.seekTo(if (d > 0) (c.currentPosition + Books.FORWARD_MS).coerceAtMost(d - 1000) else c.currentPosition + Books.FORWARD_MS)
+        publish(c)
+    }
+
+    fun playBook(item: MediaItem, positionMs: Long, speed: Float) = connect { c ->
+        c.setMediaItems(listOf(item), 0, positionMs)
+        c.setPlaybackSpeed(speed)
+        c.repeatMode = Player.REPEAT_MODE_OFF
+        c.shuffleModeEnabled = false
+        c.prepare()
+        c.play()
+    }
 
     fun toggle() = connect { if (it.isPlaying) it.pause() else { if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.play() } }
     fun next() = connect { it.seekToNext() }

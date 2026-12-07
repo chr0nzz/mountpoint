@@ -227,7 +227,10 @@ fun App(vm: AppViewModel) {
         when (file.kind) {
             FileKind.Image -> nav.navigate(PhotoRoute(location.serverId, location.share, folder.path, file.name))
             FileKind.Video -> context.startActivity(VideoActivity.intent(context, location))
-            FileKind.Audio -> { vm.playFolder(server, folder, all, file); if (wide) vm.select(null) else nav.navigate(MusicRoute) }
+            FileKind.Audio -> {
+                if (dev.xyzlab.mountpoint.media.Books.isBook(file.name)) vm.playBook(server, location, file) else vm.playFolder(server, folder, all, file)
+                if (wide) vm.select(null) else nav.navigate(MusicRoute)
+            }
             FileKind.Playlist -> nav.navigate(PlaylistRoute(location.serverId, location.share, location.path))
             else -> vm.transfer(Target.Open, listOf(Pick(server, location, file)))
         }
@@ -300,6 +303,7 @@ private fun Routes(vm: AppViewModel, nav: NavHostController, onFile: (Server, Lo
                 onPlaylist = { nav.navigate(PlaylistRoute(it.serverId, it.share, it.path)) },
                 onFavoriteSongs = { nav.navigate(FavoriteSongsRoute) },
                 onLocalPlaylist = { nav.navigate(LocalPlaylistRoute(it)) },
+                onBook = { vm.resumeBook(it); nav.navigate(MusicRoute) },
             )
         }
         composable<RecentRoute> {

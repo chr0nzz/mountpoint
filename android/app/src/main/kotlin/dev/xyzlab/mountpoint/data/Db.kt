@@ -46,6 +46,24 @@ data class PlaylistRef(
     val location get() = Location(serverId, share, path)
 }
 
+@Entity(tableName = "books", primaryKeys = ["serverId", "share", "path"], indices = [Index("serverId")])
+data class BookProgress(
+    val serverId: String,
+    val share: String,
+    val path: String,
+    val title: String,
+    val author: String = "",
+    val art: String = "",
+    val positionMs: Long = 0,
+    val durationMs: Long = 0,
+    val speed: Float = 1f,
+    val updatedAt: Long = System.currentTimeMillis(),
+) {
+    val location get() = Location(serverId, share, path)
+    val fraction get() = if (durationMs <= 0) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+    val finished get() = durationMs > 0 && durationMs - positionMs < minOf(60_000L, durationMs / 50)
+}
+
 @Entity(tableName = "local_playlists")
 data class LocalPlaylist(
     @PrimaryKey val id: String,
@@ -118,6 +136,24 @@ interface PlaylistDao {
     suspend fun remove(serverId: String, share: String, path: String)
 
     @Query("DELETE FROM playlists WHERE serverId = :serverId")
+    suspend fun removeServer(serverId: String)
+}
+
+@Dao
+interface BookDao {
+    @Query("SELECT * FROM books ORDER BY updatedAt DESC")
+    fun all(): Flow<List<BookProgress>>
+
+    @Query("SELECT * FROM books WHERE serverId = :serverId AND share = :share AND path = :path")
+    suspend fun find(serverId: String, share: String, path: String): BookProgress?
+
+    @Upsert
+    suspend fun save(book: BookProgress)
+
+    @Query("DELETE FROM books WHERE serverId = :serverId AND share = :share AND path = :path")
+    suspend fun remove(serverId: String, share: String, path: String)
+
+    @Query("DELETE FROM books WHERE serverId = :serverId")
     suspend fun removeServer(serverId: String)
 }
 
@@ -269,9 +305,9 @@ interface TransferDao {
 }
 
 @Database(
-    entities = [Server::class, Favorite::class, Recent::class, OfflineFile::class, TransferRecord::class, PlaybackPosition::class, PlaylistRef::class, FavoriteSong::class, LocalPlaylist::class],
-    version = 8,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
+    entities = [Server::class, Favorite::class, Recent::class, OfflineFile::class, TransferRecord::class, PlaybackPosition::class, PlaylistRef::class, FavoriteSong::class, LocalPlaylist::class, BookProgress::class],
+    version = 9,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun servers(): ServerDao
@@ -279,6 +315,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun playlists(): PlaylistDao
     abstract fun favoriteSongs(): FavoriteSongDao
     abstract fun localPlaylists(): LocalPlaylistDao
+    abstract fun books(): BookDao
     abstract fun recents(): RecentDao
     abstract fun offline(): OfflineDao
     abstract fun transfers(): TransferDao

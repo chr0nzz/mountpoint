@@ -249,9 +249,9 @@ class NowPlayingWide : MountpointWidget() {
                 Progress(state)
                 Spacer(GlanceModifier.height(6.dp))
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    PlainButton(R.drawable.widget_previous, "Previous", command(MediaCommand.PREVIOUS), 32.dp)
+                    PlainButton(if (state.book) R.drawable.widget_skip_back else R.drawable.widget_previous, if (state.book) "Back 15 seconds" else "Previous", command(MediaCommand.PREVIOUS), 32.dp)
                     PlayButton(state, 44.dp, square = true)
-                    PlainButton(R.drawable.widget_next, "Next", command(MediaCommand.NEXT), 32.dp)
+                    PlainButton(if (state.book) R.drawable.widget_skip_fwd else R.drawable.widget_next, if (state.book) "Forward 30 seconds" else "Next", command(MediaCommand.NEXT), 32.dp)
                     Spacer(GlanceModifier.defaultWeight())
                     Heart(state, 32.dp)
                     PlainButton(outputIcon(state.outputKind), "Play on", openApp(WidgetOpen.PLAY_ON), 32.dp)
@@ -287,11 +287,11 @@ class NowPlayingLarge : MountpointWidget() {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Heart(state, 48.dp)
                 Spacer(GlanceModifier.defaultWeight())
-                PlainButton(R.drawable.widget_previous, "Previous", command(MediaCommand.PREVIOUS), 52.dp)
+                PlainButton(if (state.book) R.drawable.widget_skip_back else R.drawable.widget_previous, if (state.book) "Back 15 seconds" else "Previous", command(MediaCommand.PREVIOUS), 52.dp)
                 Spacer(GlanceModifier.width(8.dp))
                 PlayButton(state, 60.dp, square = true)
                 Spacer(GlanceModifier.width(8.dp))
-                PlainButton(R.drawable.widget_next, "Next", command(MediaCommand.NEXT), 52.dp)
+                PlainButton(if (state.book) R.drawable.widget_skip_fwd else R.drawable.widget_next, if (state.book) "Forward 30 seconds" else "Next", command(MediaCommand.NEXT), 52.dp)
                 Spacer(GlanceModifier.defaultWeight())
                 PlainButton(outputIcon(state.outputKind), "Play on", openApp(WidgetOpen.PLAY_ON), 48.dp)
             }

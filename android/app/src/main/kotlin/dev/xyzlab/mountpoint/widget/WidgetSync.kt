@@ -69,7 +69,8 @@ class WidgetSync(private val app: MountpointApp, private val scope: CoroutineSco
                 active.tv -> "tv"
                 else -> "speaker"
             },
-            upNext = next,
+            upNext = if (dev.xyzlab.mountpoint.media.Books.isBook(item)) emptyList() else next,
+            book = dev.xyzlab.mountpoint.media.Books.isBook(item),
             artVersion = last?.artVersion ?: 0,
             song = item?.localConfiguration?.uri?.takeIf { dev.xyzlab.mountpoint.media.MediaUri.parse(it) != null }?.toString() ?: "",
             favorite = item?.localConfiguration?.uri?.let { dev.xyzlab.mountpoint.media.MediaUri.parse(it) }?.let { l -> withContext(Dispatchers.IO) { app.db.favoriteSongs().count(l.serverId, l.share, l.path) > 0 } } ?: false,

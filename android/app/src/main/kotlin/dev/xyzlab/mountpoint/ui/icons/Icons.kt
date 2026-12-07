@@ -47,6 +47,8 @@ object MpIcons {
     val Music = icon("music", "M9 18V5l12-2v13" + circle(6f, 18f, 3f) + circle(18f, 16f, 3f))
     val File = icon("file", "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6")
     val Archive = icon("archive", "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM10 6h1M10 9h1M10 12h1M9 15h3v3H9z")
+    val SkipBack = icon("skip-back", "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5")
+    val SkipForward = icon("skip-forward", "M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5")
     val Moon = icon("moon", "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z")
     val Clock = icon("clock", circle(12f, 12f, 10f) + "M12 6v6l4 2")
     val Transfers = icon("transfers", "M7 16V4M3 8l4-4 4 4M17 8v12M21 16l-4 4-4-4")

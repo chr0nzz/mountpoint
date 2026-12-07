@@ -26,6 +26,7 @@ class MountpointApp : Application(), SingletonImageLoader.Factory {
     val transfers: TransferManager by lazy { TransferManager(this, pool, db) }
     val playOn: PlayOn by lazy { PlayOn(this) }
     val sleep = dev.xyzlab.mountpoint.media.SleepTimer()
+    val chapters: dev.xyzlab.mountpoint.media.ChapterCache by lazy { dev.xyzlab.mountpoint.media.ChapterCache(this) }
     val playlists: dev.xyzlab.mountpoint.media.Playlists by lazy { dev.xyzlab.mountpoint.media.Playlists(this) }
     val appScope = kotlinx.coroutines.MainScope()
 

@@ -25,7 +25,7 @@ object Queue {
 
     fun audio(folder: Location, files: List<RemoteFile>, folderName: String): List<MediaItem> {
         val art = cover(files)?.let { MediaUri.of(folder.copy(path = it.path)) }
-        return files.filter { it.kind == FileKind.Audio }
+        return files.filter { it.kind == FileKind.Audio && !Books.isBook(it.name) }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
             .map { f ->
                 val uri = MediaUri.of(folder.copy(path = f.path))

@@ -45,8 +45,49 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private var bookMode: Boolean? = null
+
+    private fun bookButtons(p: Player) {
+        val book = Books.isBook(p.currentMediaItem)
+        if (book == bookMode) return
+        bookMode = book
+        session?.setMediaButtonPreferences(
+            if (book) listOf(
+                androidx.media3.session.CommandButton.Builder(androidx.media3.session.CommandButton.ICON_SKIP_BACK_15).setPlayerCommand(Player.COMMAND_SEEK_BACK).setDisplayName("Back 15 seconds").setSlots(androidx.media3.session.CommandButton.SLOT_BACK).build(),
+                androidx.media3.session.CommandButton.Builder(androidx.media3.session.CommandButton.ICON_SKIP_FORWARD_30).setPlayerCommand(Player.COMMAND_SEEK_FORWARD).setDisplayName("Forward 30 seconds").setSlots(androidx.media3.session.CommandButton.SLOT_FORWARD).build(),
+            ) else emptyList(),
+        )
+    }
+
+    private fun saveBook(p: Player) {
+        val item = p.currentMediaItem ?: return
+        if (!Books.isBook(item)) return
+        val l = item.localConfiguration?.uri?.let { MediaUri.parse(it) } ?: return
+        val md = p.mediaMetadata
+        val position = p.currentPosition.coerceAtLeast(0)
+        val duration = p.duration.takeIf { it > 0 } ?: 0
+        val speed = p.playbackParameters.speed
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val dao = app.db.books()
+            val old = dao.find(l.serverId, l.share, l.path)
+            dao.save(
+                dev.xyzlab.mountpoint.data.BookProgress(
+                    l.serverId, l.share, l.path,
+                    title = md.label().ifEmpty { old?.title ?: Queue.title(l.name) },
+                    author = md.artist?.toString() ?: old?.author ?: "",
+                    art = item.mediaMetadata.artworkUri?.toString() ?: old?.art ?: "",
+                    positionMs = position,
+                    durationMs = duration.takeIf { it > 0 } ?: (old?.durationMs ?: 0),
+                    speed = speed,
+                ),
+            )
+        }
+    }
+
     private fun remember() {
         val p = session?.player ?: return
+        bookButtons(p)
+        saveBook(p)
         val queue = QueueStore.snapshot(p)
         saveJob?.cancel()
         if (queue == null) {
@@ -82,6 +123,8 @@ class PlaybackService : MediaSessionService() {
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setSeekBackIncrementMs(Books.BACK_MS)
+            .setSeekForwardIncrementMs(Books.FORWARD_MS)
             .build()
         val player = CastPlayer.Builder(this)
             .setLocalPlayer(local)

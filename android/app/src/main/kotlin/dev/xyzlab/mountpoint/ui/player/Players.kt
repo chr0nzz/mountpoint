@@ -344,6 +344,9 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit, onOpenFolder: (dev.xyzlab.
     val queue by vm.music.queue.collectAsState()
     val lyrics by vm.lyrics.collectAsState()
     val artColor = rememberArtColor(state.metadata.artworkData ?: state.metadata.artworkUri)
+    val chapters by vm.chapters.collectAsState()
+    LaunchedEffect(state.item?.mediaId) { vm.loadChapters(state.item) }
+    val chapter = dev.xyzlab.mountpoint.media.Mp4Chapters.current(chapters, state.positionMs)
     val surface = MaterialTheme.colorScheme.surface
     val backdrop = androidx.compose.ui.graphics.Brush.verticalGradient(
         0f to (artColor?.let { androidx.compose.ui.graphics.lerp(surface, it, 0.55f) } ?: surface),
@@ -413,7 +416,7 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit, onOpenFolder: (dev.xyzlab.
     val media: @Composable (Modifier) -> Unit = { modifier ->
         Box(modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
             when (panel) {
-                1 -> LyricsView(lyrics, state.positionMs) { vm.music.seek(it) }
+                1 -> if (state.book) ChapterList(chapters, chapter) { vm.music.seek(it) } else LyricsView(lyrics, state.positionMs) { vm.music.seek(it) }
                 2 -> QueuePanel(vm, queue, state.index)
                 else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                     SwipeArt(onNext = vm.music::next, onPrevious = vm.music::previous, modifier = Modifier.align(Alignment.CenterHorizontally).aspectRatio(1f)) {
@@ -435,6 +438,9 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit, onOpenFolder: (dev.xyzlab.
                 Modifier.clickable(enabled = folder != null) { folder?.let(onOpenFolder) },
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
+            if (state.book && chapter >= 0) {
+                Text("Chapter ${chapter + 1} of ${chapters.size} · ${chapters[chapter].title}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             Spacer(Modifier.height(8.dp))
             Slider(
@@ -447,13 +453,23 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit, onOpenFolder: (dev.xyzlab.
                 Text(clock(state.durationMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalIconButton(onClick = vm.music::previous, modifier = Modifier.size(56.dp)) { Icon(MpIcons.Previous, "Previous") }
+                if (state.book) FilledTonalIconButton(onClick = vm.music::back, modifier = Modifier.size(56.dp)) { SkipIcon(forward = false) }
+                else FilledTonalIconButton(onClick = vm.music::previous, modifier = Modifier.size(56.dp)) { Icon(MpIcons.Previous, "Previous") }
                 FilledIconButton(onClick = vm.music::toggle, modifier = Modifier.size(width = 120.dp, height = 72.dp), shape = RoundedCornerShape(24.dp)) {
                     Icon(if (state.playing) MpIcons.Pause else MpIcons.Play, if (state.playing) "Pause" else "Play", Modifier.size(32.dp))
                 }
-                FilledTonalIconButton(onClick = vm.music::next, modifier = Modifier.size(56.dp)) { Icon(MpIcons.Next, "Next") }
+                if (state.book) FilledTonalIconButton(onClick = vm.music::forward, modifier = Modifier.size(56.dp)) { SkipIcon(forward = true) }
+                else FilledTonalIconButton(onClick = vm.music::next, modifier = Modifier.size(56.dp)) { Icon(MpIcons.Next, "Next") }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+            if (state.book) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { panel = if (panel == 1) 0 else 1 }) { Icon(MpIcons.Queue, "Chapters", tint = if (panel == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
+                IconButton(onClick = { playOnOpen = true }) { Icon(MpIcons.Cast, "Play on", tint = if (activeOutput != PlayOn.PHONE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
+                TextButton(onClick = {
+                    val all = dev.xyzlab.mountpoint.media.SleepTimer.speeds
+                    val i = all.indexOfFirst { kotlin.math.abs(it - state.speed) < 0.01f }
+                    vm.music.speed(all[(i + 1) % all.size])
+                }) { Text(dev.xyzlab.mountpoint.media.SleepTimer.speedLabel(state.speed), style = MaterialTheme.typography.titleMedium) }
+            } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
                 IconButton(onClick = vm.music::shuffle) { Icon(MpIcons.Shuffle, "Shuffle", tint = if (state.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
                 IconButton(onClick = { panel = if (panel == 1) 0 else 1 }) { Icon(MpIcons.Lyrics, "Lyrics", tint = if (panel == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
                 IconButton(onClick = { playOnOpen = true }) { Icon(MpIcons.Cast, "Play on", tint = if (activeOutput != PlayOn.PHONE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -465,7 +481,7 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit, onOpenFolder: (dev.xyzlab.
                     }
                 }
             }
-            val upcoming = if (panel == 2) emptyList() else queue.withIndex().drop(state.index + 1).take(2)
+            val upcoming = if (panel == 2 || state.book) emptyList() else queue.withIndex().drop(state.index + 1).take(2)
             if (upcoming.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                     Text("Up next", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -609,4 +625,37 @@ fun SwipeArt(onNext: () -> Unit, onPrevious: () -> Unit, modifier: Modifier = Mo
                 }
             },
     ) { content() }
+}
+
+@Composable
+fun SkipIcon(forward: Boolean) {
+    Box(contentAlignment = Alignment.Center) {
+        Icon(if (forward) MpIcons.SkipForward else MpIcons.SkipBack, if (forward) "Forward 30 seconds" else "Back 15 seconds", Modifier.size(30.dp))
+        Text(if (forward) "30" else "15", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun ChapterList(chapters: List<dev.xyzlab.mountpoint.media.Chapter>, current: Int, onSeek: (Long) -> Unit) {
+    if (chapters.isEmpty()) {
+        Empty(MpIcons.Queue, "No chapters", "This book has no chapter list.")
+        return
+    }
+    val list = rememberLazyListState()
+    LaunchedEffect(Unit) { if (current > 2) list.scrollToItem(current - 2) }
+    LazyColumn(Modifier.fillMaxSize(), state = list) {
+        itemsIndexed(chapters) { i, c ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(if (i == current) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                    .clickable { onSeek(c.startMs) }.padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("${i + 1}", Modifier.width(28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(c.title.ifEmpty { "Chapter ${i + 1}" }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (i == current) FontWeight.SemiBold else FontWeight.Normal)
+                Text(clock(c.startMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }

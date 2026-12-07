@@ -77,8 +77,8 @@ class MediaCommand : ActionCallback {
                         controller.play()
                     }
                 }
-                NEXT -> controller.seekToNext()
-                PREVIOUS -> controller.seekToPrevious()
+                NEXT -> if (dev.xyzlab.mountpoint.media.Books.isBook(controller.currentMediaItem)) controller.seekTo(controller.currentPosition + dev.xyzlab.mountpoint.media.Books.FORWARD_MS) else controller.seekToNext()
+                PREVIOUS -> if (dev.xyzlab.mountpoint.media.Books.isBook(controller.currentMediaItem)) controller.seekTo((controller.currentPosition - dev.xyzlab.mountpoint.media.Books.BACK_MS).coerceAtLeast(0)) else controller.seekToPrevious()
                 SHUFFLE -> controller.shuffleModeEnabled = !controller.shuffleModeEnabled
                 REPEAT -> controller.repeatMode = when (controller.repeatMode) {
                     Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL

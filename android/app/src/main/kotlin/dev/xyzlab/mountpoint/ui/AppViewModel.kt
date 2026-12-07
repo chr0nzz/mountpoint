@@ -79,6 +79,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun sleepFor(minutes: Int) { mp.sleep.minutes(minutes); notify("Music stops in $minutes minutes") }
     fun sleepAtEnd() { mp.sleep.endOfSong(); notify("Music stops at the end of this song") }
     fun sleepOff() { mp.sleep.cancel() }
+
+    val books: StateFlow<List<dev.xyzlab.mountpoint.data.BookProgress>> = mp.db.books().all().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val _chapters = MutableStateFlow<List<dev.xyzlab.mountpoint.media.Chapter>>(emptyList())
+    val chapters: StateFlow<List<dev.xyzlab.mountpoint.media.Chapter>> = _chapters.asStateFlow()
+    private var chaptersFor: String? = null
+
+    fun loadChapters(item: MediaItem?) {
+        val id = item?.mediaId
+        if (id == chaptersFor) return
+        chaptersFor = id
+        _chapters.value = emptyList()
+        if (!dev.xyzlab.mountpoint.media.Books.isBook(item)) return
+        val l = item?.localConfiguration?.uri?.let { MediaUri.parse(it) } ?: return
+        viewModelScope.launch {
+            val found = mp.chapters.chapters(l)
+            if (chaptersFor == id) _chapters.value = found
+        }
+    }
+
+    fun playBook(server: Server, location: Location, file: RemoteFile) {
+        viewModelScope.launch {
+            val saved = mp.db.books().find(location.serverId, location.share, location.path)
+            val folder = location.parent() ?: location.copy(path = "")
+            val cover = runCatching { Queue.cover(mp.pool.list(server, folder)) }.getOrNull()?.let { MediaUri.of(folder.copy(path = it.path)) }
+            val item = dev.xyzlab.mountpoint.media.Books.item(location, saved?.title ?: Queue.title(file.name), saved?.author ?: "", saved?.art?.ifEmpty { null }?.toUri() ?: cover)
+            val start = saved?.takeUnless { it.finished }?.positionMs ?: 0
+            music.playBook(item, start, saved?.speed ?: 1f)
+        }
+    }
+
+    fun resumeBook(book: dev.xyzlab.mountpoint.data.BookProgress) {
+        if (server(book.serverId) == null) return notify("That server was removed")
+        music.playBook(dev.xyzlab.mountpoint.media.Books.item(book), if (book.finished) 0 else book.positionMs, book.speed)
+    }
+
+    fun removeBook(book: dev.xyzlab.mountpoint.data.BookProgress) {
+        viewModelScope.launch { mp.db.books().remove(book.serverId, book.share, book.path) }
+    }
     val playOn get() = mp.playOn
     val opening = MutableStateFlow<String?>(null)
     val playOnRequest = MutableStateFlow(false)
@@ -492,6 +530,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             mp.db.favorites().removeServer(id)
             mp.db.playlists().removeServer(id)
             mp.db.favoriteSongs().removeServer(id)
+            mp.db.books().removeServer(id)
             mp.db.recents().removeServer(id)
             mp.db.servers().delete(id)
             MountpointProvider.notifyRoots(getApplication())

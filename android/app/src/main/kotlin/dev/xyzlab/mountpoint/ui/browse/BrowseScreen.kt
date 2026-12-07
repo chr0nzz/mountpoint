@@ -72,6 +72,7 @@ fun BrowseScreen(
     onPlaylist: (Location) -> Unit = {},
     onFavoriteSongs: () -> Unit = {},
     onLocalPlaylist: (String) -> Unit = {},
+    onBook: (dev.xyzlab.mountpoint.data.BookProgress) -> Unit = {},
 ) {
     val servers by vm.servers.collectAsState()
     val status by vm.status.collectAsState()
@@ -80,6 +81,8 @@ fun BrowseScreen(
     val playlists by vm.playlists.collectAsState()
     val favoriteSongs by vm.favoriteSongs.collectAsState()
     val localPlaylists by vm.localPlaylists.collectAsState()
+    val books by vm.books.collectAsState()
+    var bookMenu by remember { mutableStateOf<String?>(null) }
     var listMenu by remember { mutableStateOf<String?>(null) }
     val query = rememberTextFieldState()
     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -193,6 +196,37 @@ fun BrowseScreen(
                 }
             }
             val shownLists = playlists.filter { p -> servers.any { it.id == p.serverId } && (q.isEmpty() || p.name.contains(q, true)) }.take(8)
+            val reading = books.filter { b -> !b.finished && servers.any { it.id == b.serverId } && (q.isEmpty() || b.title.contains(q, true)) }.take(5)
+            if (reading.isNotEmpty()) {
+                item { SectionLabel("Continue listening") }
+                items(reading, key = { "bk:" + it.serverId + it.share + it.path }) { b ->
+                    val key = b.serverId + b.share + b.path
+                    Box {
+                        Column(
+                            Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .combinedClickable(onClick = { onBook(b) }, onLongClick = { bookMenu = key })
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Tile(MpIcons.Music, MaterialTheme.colorScheme.primary)
+                                Column(Modifier.weight(1f)) {
+                                    Text(b.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val left = (b.durationMs - b.positionMs).coerceAtLeast(0) / 60_000
+                                    Text(
+                                        listOfNotNull(b.author.ifEmpty { null }, "${(b.fraction * 100).toInt()}%", if (b.durationMs > 0) (if (left >= 60) "${left / 60} h ${left % 60} min left" else if (left > 0) "$left min left" else "Under a minute left") else null).joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            androidx.compose.material3.LinearProgressIndicator(progress = { b.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+                        }
+                        DropdownMenu(expanded = bookMenu == key, onDismissRequest = { bookMenu = null }) {
+                            DropdownMenuItem(text = { Text("Remove from Continue listening") }, leadingIcon = { Icon(MpIcons.Close, null) }, onClick = { bookMenu = null; vm.removeBook(b) })
+                        }
+                    }
+                }
+            }
             val shownLocal = localPlaylists.filter { q.isEmpty() || it.name.contains(q, true) }
             if (shownLists.isNotEmpty() || favoriteSongs.isNotEmpty() || shownLocal.isNotEmpty()) {
                 item { SectionLabel("Playlists") }
