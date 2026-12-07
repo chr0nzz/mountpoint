@@ -89,7 +89,7 @@ final class AppModel {
             let db = try! AppDatabase.open(at: nil)
             let parts = target.split(separator: ":")
             let model = AppModel(db: db, secrets: KeychainStore(service: "dev.xyzlab.mountpoint.uitests"))
-            _ = try? model.save(Server(id: "uitest", name: "Test NAS", host: String(parts[0]), port: Int(parts.last ?? "445") ?? 445, username: "tester"), password: "mountpoint-test")
+            _ = try? model.save(Server(id: "uitest", name: ProcessInfo.processInfo.environment["MOUNTPOINT_UITEST_NAME"] ?? "Test NAS", host: String(parts[0]), port: Int(parts.last ?? "445") ?? 445, username: "tester"), password: "mountpoint-test")
             return model
         }
         #endif
