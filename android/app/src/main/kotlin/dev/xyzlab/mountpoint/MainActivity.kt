@@ -221,6 +221,7 @@ fun App(vm: AppViewModel) {
         }
     }
     val hinge = adaptive.windowPosture.hingeList.firstOrNull { it.isVertical }
+    val foldable = adaptive.windowPosture.hingeList.isNotEmpty()
     val density = LocalDensity.current
     val openFile: (Server, Location, RemoteFile, List<RemoteFile>) -> Unit = { server, location, file, all ->
         val folder = location.parent() ?: location.copy(path = "")
@@ -282,8 +283,8 @@ fun App(vm: AppViewModel) {
             }
             if (wide && !fullScreen) {
                 Spacer(Modifier.width(gap))
-                if (hinge == null) VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                DetailPane(vm, Modifier.weight(1f).then(if (hinge != null) Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow) else Modifier), onCopy = { nav.navigate(CopyRoute) }, onOpen = openFile, onPlayer = { nav.navigate(MusicRoute) })
+                if (!foldable) VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                DetailPane(vm, Modifier.weight(1f).then(if (foldable) Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow) else Modifier), onCopy = { nav.navigate(CopyRoute) }, onOpen = openFile, onPlayer = { nav.navigate(MusicRoute) })
             }
         }
     }

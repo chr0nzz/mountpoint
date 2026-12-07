@@ -1,5 +1,6 @@
 package dev.xyzlab.mountpoint.ui.browse
 
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -64,7 +65,7 @@ fun DetailPane(vm: AppViewModel, modifier: Modifier = Modifier, onCopy: () -> Un
     Box(modifier.fillMaxSize().statusBarsPadding()) {
         if (s == null) {
             if (nowPlaying.active) dev.xyzlab.mountpoint.ui.player.InlinePlayer(vm, onExpand = onPlayer)
-            else Empty(MpIcons.Logo, "Nothing selected", "Pick a file to see it here.")
+            else Empty(androidx.compose.ui.graphics.vector.ImageVector.vectorResource(dev.xyzlab.mountpoint.R.drawable.ic_logo), "Nothing selected", "Pick a file to see it here.")
             return@Box
         }
         val f = s.file

@@ -1,5 +1,6 @@
 package dev.xyzlab.mountpoint.ui.browse
 
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -329,7 +330,7 @@ private fun SearchPill(state: androidx.compose.foundation.text.input.TextFieldSt
     ) {
         Icon(MpIcons.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Box(Modifier.weight(1f)) {
-            if (state.text.isEmpty()) Text("Search servers and favourites", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+            if (state.text.isEmpty()) Text("Search", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             androidx.compose.foundation.text.BasicTextField(
                 state = state,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
@@ -339,7 +340,7 @@ private fun SearchPill(state: androidx.compose.foundation.text.input.TextFieldSt
             )
         }
         Box(Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-            Icon(MpIcons.Logo, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Icon(androidx.compose.ui.graphics.vector.ImageVector.vectorResource(dev.xyzlab.mountpoint.R.drawable.ic_logo), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
         }
     }
 }
