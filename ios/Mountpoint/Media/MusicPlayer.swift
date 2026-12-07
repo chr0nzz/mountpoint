@@ -14,6 +14,17 @@ struct Track: Identifiable, Hashable, Sendable {
     var id: String { location.serverId + "/" + location.share + "/" + location.path }
     var folderKey: String { location.serverId + "/" + location.share + "/" + (location.parent?.path ?? "") + "|" + (cover?.path ?? "") }
     var label: String { title ?? MediaNames.title(file.name) }
+    var isBook: Bool { (file.name as NSString).pathExtension.lowercased() == "m4b" }
+}
+
+struct BookChapter: Hashable, Sendable {
+    var start: TimeInterval
+    var title: String
+}
+
+enum BookSkip {
+    static let back: TimeInterval = 15
+    static let forward: TimeInterval = 30
 }
 
 enum RepeatMode: Sendable { case off, all, one }
@@ -37,6 +48,9 @@ final class MusicPlayer {
     private(set) var speed: Float = 1
     private(set) var sleepUntil: Date?
     private(set) var sleepAtEndOfSong = false
+    private(set) var chapters: [BookChapter] = []
+    var isBook: Bool { current?.isBook == true }
+    var chapterIndex: Int? { chapters.lastIndex { $0.start <= elapsed + 0.25 } }
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
     static let speeds: [Float] = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5]
     static let sleepChoices = [15, 30, 45, 60]
@@ -95,7 +109,7 @@ final class MusicPlayer {
     func play(folder: Location, files: [RemoteFile], start: RemoteFile, server: Server, local: [String: URL] = [:]) {
         localFiles = local
         siblings = files
-        let songs = files.filter { $0.kind == .audio }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let songs = files.filter { $0.kind == .audio && ($0.name as NSString).pathExtension.lowercased() != "m4b" }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let cover = MediaNames.cover(files)
         queue = songs.map { Track(server: server, location: folder.with(path: $0.path), file: $0, local: local[$0.path], cover: cover, folderName: folder.name) }
         order = Array(queue.indices)
@@ -204,6 +218,23 @@ final class MusicPlayer {
         loadedFolder = nil
         load(autoplay: true, start: start)
     }
+
+    func playBook(_ track: Track, at start: TimeInterval, speed value: Float) {
+        localFiles = [:]
+        siblings = []
+        queue = [track]
+        order = [0]
+        position = 0
+        shuffle = false
+        repeatMode = .off
+        loadedFolder = nil
+        setSpeed(value)
+        load(autoplay: true, start: start)
+    }
+
+    func skipBack() { seek(max(0, elapsed - BookSkip.back)) }
+
+    func skipForward() { seek(duration > 0 ? min(duration - 1, elapsed + BookSkip.forward) : elapsed + BookSkip.forward) }
 
     func setSpeed(_ value: Float) {
         speed = value
@@ -376,6 +407,12 @@ final class MusicPlayer {
         title = track.label
         artist = ""
         album = track.folderName
+        chapters = []
+        let commands = MPRemoteCommandCenter.shared()
+        commands.skipBackwardCommand.isEnabled = track.isBook
+        commands.skipForwardCommand.isEnabled = track.isBook
+        commands.nextTrackCommand.isEnabled = !track.isBook
+        commands.previousTrackCommand.isEnabled = !track.isBook
         if track.folderKey != loadedFolder {
             loadedFolder = track.folderKey
             artwork = nil
@@ -424,7 +461,32 @@ final class MusicPlayer {
         }
     }
 
+    private func loadChapters(_ asset: AVAsset, for track: Track) async {
+        guard track.isBook, let url = (asset as? AVURLAsset)?.url else { return }
+        let found = await Self.chapters(url)
+        if current?.id == track.id { chapters = found }
+    }
+
+    nonisolated static func chapters(_ url: URL) async -> [BookChapter] {
+        let asset = AVURLAsset(url: url)
+        var groups = (try? await asset.loadChapterMetadataGroups(bestMatchingPreferredLanguages: Locale.preferredLanguages)) ?? []
+        if groups.isEmpty, let locales = try? await asset.load(.availableChapterLocales) {
+            for locale in locales {
+                groups = (try? await asset.loadChapterMetadataGroups(withTitleLocale: locale, containingItemsWithCommonKeys: [])) ?? []
+                if !groups.isEmpty { break }
+            }
+        }
+        var found: [BookChapter] = []
+        for (i, g) in groups.enumerated() {
+            var name = ""
+            if let item = AVMetadataItem.metadataItems(from: g.items, filteredByIdentifier: .commonIdentifierTitle).first, let v = try? await item.load(.stringValue) { name = v }
+            found.append(BookChapter(start: g.timeRange.start.seconds.isFinite ? g.timeRange.start.seconds : 0, title: name.isEmpty ? "Chapter \(i + 1)" : name))
+        }
+        return found
+    }
+
     private func loadMetadata(_ asset: AVAsset, for track: Track) async {
+        await loadChapters(asset, for: track)
         guard let items = try? await asset.load(.commonMetadata) else { return }
         for item in items {
             guard current?.id == track.id, let key = item.commonKey else { continue }
@@ -520,6 +582,12 @@ final class MusicPlayer {
         c.togglePlayPauseCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.toggle() }; return .success }
         c.nextTrackCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.next() }; return .success }
         c.previousTrackCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.previous() }; return .success }
+        c.skipBackwardCommand.preferredIntervals = [NSNumber(value: BookSkip.back)]
+        c.skipForwardCommand.preferredIntervals = [NSNumber(value: BookSkip.forward)]
+        c.skipBackwardCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.skipBack() }; return .success }
+        c.skipForwardCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.skipForward() }; return .success }
+        c.skipBackwardCommand.isEnabled = false
+        c.skipForwardCommand.isEnabled = false
         c.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let e = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             MainActor.assumeIsolated { self?.seek(e.positionTime) }

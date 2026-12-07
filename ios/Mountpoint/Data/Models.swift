@@ -70,6 +70,27 @@ enum ServerIcon: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+struct BookProgress: Codable, Hashable, Identifiable, Sendable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "books"
+
+    var serverId: String
+    var share: String
+    var path: String
+    var title: String
+    var author = ""
+    var cover: String?
+    var size: Int64 = 0
+    var position: Double = 0
+    var duration: Double = 0
+    var speed: Double = 1
+    var updatedAt = Date.now
+
+    var id: String { serverId + "/" + share + "/" + path }
+    var location: Location { Location(serverId: serverId, share: share, path: path) }
+    var fraction: Double { duration > 0 ? min(max(position / duration, 0), 1) : 0 }
+    var finished: Bool { duration > 0 && duration - position < min(60, duration / 50) }
+}
+
 struct LocalItem: Codable, Hashable, Sendable {
     var serverId: String
     var share: String

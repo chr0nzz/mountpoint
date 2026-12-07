@@ -110,6 +110,22 @@ enum AppDatabase {
                 t.column("updatedAt", .datetime).notNull()
             }
         }
+        m.registerMigration("v9") { db in
+            try db.create(table: "books") { t in
+                t.column("serverId", .text).notNull().indexed().references("servers", onDelete: .cascade)
+                t.column("share", .text).notNull()
+                t.column("path", .text).notNull()
+                t.column("title", .text).notNull()
+                t.column("author", .text).notNull().defaults(to: "")
+                t.column("cover", .text)
+                t.column("size", .integer).notNull().defaults(to: 0)
+                t.column("position", .double).notNull().defaults(to: 0)
+                t.column("duration", .double).notNull().defaults(to: 0)
+                t.column("speed", .double).notNull().defaults(to: 1)
+                t.column("updatedAt", .datetime).notNull()
+                t.primaryKey(["serverId", "share", "path"])
+            }
+        }
         return m
     }
 

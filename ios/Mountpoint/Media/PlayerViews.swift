@@ -507,7 +507,12 @@ struct MusicView: View {
             Capsule().fill(.white.opacity(0.4)).frame(width: 40, height: 5).padding(.top, 10)
             Group {
                 switch panel {
-                case 1: LyricsPanel(lines: m.lyrics, time: m.elapsed) { m.seek($0) }
+                case 1:
+                    if m.isBook {
+                        ChapterPanel(chapters: m.chapters, current: m.chapterIndex) { m.seek($0) }
+                    } else {
+                        LyricsPanel(lines: m.lyrics, time: m.elapsed) { m.seek($0) }
+                    }
                 case 2:
                     QueueList { savingQueue = m.playOrder }
                 default:
@@ -563,6 +568,9 @@ struct MusicView: View {
                     .accessibilityLabel("More")
                     Button("Stop", systemImage: "xmark") { m.stop(); dismiss() }.labelStyle(.iconOnly).padding(10).glassEffect(.regular.interactive(), in: .circle)
                 }
+                if m.isBook, let i = m.chapterIndex, m.chapters.indices.contains(i) {
+                    Text("Chapter \(i + 1) of \(m.chapters.count) · \(m.chapters[i].title)").font(.subheadline.weight(.semibold)).foregroundStyle(.tint).lineLimit(1)
+                }
                 if let e = m.error { Text(e).font(.footnote).foregroundStyle(.red) }
                 VStack(spacing: 4) {
                     Slider(value: Binding(get: { scrub ?? m.elapsed }, set: { scrub = $0 }), in: 0...max(1, m.duration)) { editing in
@@ -577,15 +585,43 @@ struct MusicView: View {
                 }
                 HStack {
                     Spacer()
-                    Button("Previous", systemImage: "backward.fill") { m.previous() }.font(.largeTitle)
+                    if m.isBook {
+                        Button("Back 15 Seconds", systemImage: "gobackward.15") { m.skipBack() }.font(.largeTitle)
+                    } else {
+                        Button("Previous", systemImage: "backward.fill") { m.previous() }.font(.largeTitle)
+                    }
                     Spacer()
                     Button(m.playing ? "Pause" : "Play", systemImage: m.playing ? "pause.fill" : "play.fill") { m.toggle() }.font(.system(size: 46))
                     Spacer()
-                    Button("Next", systemImage: "forward.fill") { m.next() }.font(.largeTitle)
+                    if m.isBook {
+                        Button("Forward 30 Seconds", systemImage: "goforward.30") { m.skipForward() }.font(.largeTitle)
+                    } else {
+                        Button("Next", systemImage: "forward.fill") { m.next() }.font(.largeTitle)
+                    }
                     Spacer()
                 }
                 .labelStyle(.iconOnly)
                 GlassEffectContainer {
+                    if m.isBook {
+                        HStack {
+                            Button("Chapters", systemImage: "list.bullet") { panel = panel == 1 ? 0 : 1 }.foregroundStyle(panel == 1 ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
+                            Spacer()
+                            Button("Play On", systemImage: model.playOn.isRemote ? "airplay.audio.circle.fill" : "airplay.audio") { playOnOpen = true }
+                                .foregroundStyle(model.playOn.isRemote ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
+                            Spacer()
+                            Button {
+                                let all = MusicPlayer.speeds
+                                let i = all.firstIndex { abs($0 - m.speed) < 0.01 } ?? 1
+                                m.setSpeed(all[(i + 1) % all.count])
+                            } label: {
+                                Text(speedLabel(m.speed)).font(.headline).monospacedDigit()
+                            }
+                            .accessibilityLabel("Speed \(speedLabel(m.speed))")
+                        }
+                        .labelStyle(.iconOnly).font(.title3)
+                        .padding(.horizontal, 22).frame(height: 50)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                    } else {
                     HStack {
                         Button("Shuffle", systemImage: "shuffle") { m.toggleShuffle() }.foregroundStyle(m.shuffle ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
                         Spacer()
@@ -601,8 +637,9 @@ struct MusicView: View {
                     .labelStyle(.iconOnly).font(.title3)
                     .padding(.horizontal, 22).frame(height: 50)
                     .glassEffect(.regular.interactive(), in: .capsule)
+                    }
                 }
-                if panel != 2 {
+                if panel != 2 && !m.isBook {
                     let next = m.upNext.prefix(2)
                     if !next.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
@@ -694,4 +731,36 @@ struct QuickLookItem: Identifiable {
 
 func speedLabel(_ s: Float) -> String {
     (s == s.rounded() ? String(Int(s)) : String(format: "%g", s)) + "×"
+}
+
+struct ChapterPanel: View {
+    var chapters: [BookChapter]
+    var current: Int?
+    var seek: (TimeInterval) -> Void
+
+    var body: some View {
+        if chapters.isEmpty {
+            ContentUnavailableView("No Chapters", systemImage: "list.bullet", description: Text("This book has no chapter list."))
+        } else {
+            ScrollViewReader { proxy in
+                List {
+                    ForEach(Array(chapters.enumerated()), id: \.offset) { i, c in
+                        Button { seek(c.start) } label: {
+                            HStack {
+                                Text("\(i + 1)").foregroundStyle(.secondary).frame(width: 28, alignment: .leading)
+                                Text(c.title).fontWeight(i == current ? .semibold : .regular).lineLimit(1)
+                                Spacer()
+                                Text(clock(c.start)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                            .foregroundStyle(.white)
+                        }
+                        .listRowBackground(i == current ? Color.white.opacity(0.12) : Color.clear)
+                        .id(i)
+                    }
+                }
+                .scrollContentBackground(.hidden)
+                .onAppear { if let current { proxy.scrollTo(current, anchor: .center) } }
+            }
+        }
+    }
 }

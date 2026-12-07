@@ -216,9 +216,9 @@ struct MediumView: View {
                 Spacer(minLength: 0)
                 Progress(snap: s, tint: look.accent).padding(.bottom, 4)
                 HStack(spacing: 6) {
-                    IconButton(intent: PreviousTrackIntent(), symbol: "backward.fill", label: "Previous")
+                    IconButton(intent: PreviousTrackIntent(), symbol: s.book ? "gobackward.15" : "backward.fill", label: s.book ? "Back 15 Seconds" : "Previous")
                     PlayButton(snap: s, size: 38, fill: look.accent)
-                    IconButton(intent: NextTrackIntent(), symbol: "forward.fill", label: "Next")
+                    IconButton(intent: NextTrackIntent(), symbol: s.book ? "goforward.30" : "forward.fill", label: s.book ? "Forward 30 Seconds" : "Next")
                     Spacer(minLength: 0)
                     HeartButton(snap: s)
                     Link(destination: URL(string: "mountpoint://playon")!) {
@@ -262,9 +262,9 @@ struct LargeView: View {
             HStack(spacing: 18) {
                 HeartButton(snap: s, size: 17)
                 Spacer(minLength: 0)
-                IconButton(intent: PreviousTrackIntent(), symbol: "backward.fill", label: "Previous", size: 18)
+                IconButton(intent: PreviousTrackIntent(), symbol: s.book ? "gobackward.15" : "backward.fill", label: s.book ? "Back 15 Seconds" : "Previous", size: 18)
                 PlayButton(snap: s, size: 44, fill: look.accent)
-                IconButton(intent: NextTrackIntent(), symbol: "forward.fill", label: "Next", size: 18)
+                IconButton(intent: NextTrackIntent(), symbol: s.book ? "goforward.30" : "forward.fill", label: s.book ? "Forward 30 Seconds" : "Next", size: 18)
                 Spacer(minLength: 0)
                 Link(destination: URL(string: "mountpoint://playon")!) {
                     Image(systemName: s.outputKind == "phone" ? "airplay.audio" : look.outputSymbol).font(.system(size: 17, weight: .semibold)).frame(width: 36, height: 36)

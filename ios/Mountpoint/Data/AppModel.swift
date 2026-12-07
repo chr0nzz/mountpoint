@@ -46,6 +46,8 @@ final class AppModel {
     private(set) var playlists: [PlaylistRef] = []
     private(set) var favoriteSongs: [FavoriteSong] = []
     private(set) var localPlaylists: [LocalPlaylist] = []
+    private(set) var books: [BookProgress] = []
+    @ObservationIgnored var savedBookKey = ""
     private(set) var status: [String: Status] = [:]
     var search = SearchState()
 
@@ -73,6 +75,7 @@ final class AppModel {
         music.onChange = { [weak publisher, weak self] in
             publisher?.changed()
             self?.rememberQueue()
+            self?.rememberBook()
         }
         playOn.onChange = { [weak publisher] in publisher?.changed() }
         WidgetBridge.handler = { [weak self] command in await self?.handleWidget(command) }
@@ -104,6 +107,8 @@ final class AppModel {
                 self?.favoriteSongs = $0
                 self?.widgets?.changed()
             })
+        observers.append(ValueObservation.tracking { try BookProgress.order(Column("updatedAt").desc).fetchAll($0) }
+            .start(in: db, scheduling: .immediate, onError: { _ in }) { [weak self] in self?.books = $0 })
         observers.append(ValueObservation.tracking { try LocalPlaylist.order(Column("updatedAt").desc).fetchAll($0) }
             .start(in: db, scheduling: .immediate, onError: { _ in }) { [weak self] in self?.localPlaylists = $0 })
         observers.append(ValueObservation.tracking { try PlaylistRef.order(Column("openedAt").desc).fetchAll($0) }
@@ -204,6 +209,8 @@ final class AppModel {
         switch file.kind {
         case .image, .video:
             opened = OpenRequest(server: server, location: location, file: file, siblings: siblings.isEmpty ? [file] : siblings)
+        case .audio where (file.name as NSString).pathExtension.lowercased() == "m4b":
+            openBook(server, location, file, siblings: siblings)
         case .audio:
             music.play(folder: folder, files: siblings.isEmpty ? [file] : siblings, start: file, server: server)
             if regularWidth { selection = nil } else { showMusic = true }
@@ -218,8 +225,8 @@ final class AppModel {
         case .toggle:
             if !music.active { restoreQueue() }
             if music.active { music.toggle() }
-        case .next: music.next()
-        case .previous: music.previous()
+        case .next: if music.isBook { music.skipForward() } else { music.next() }
+        case .previous: if music.isBook { music.skipBack() } else { music.previous() }
         case .shuffle: music.toggleShuffle()
         case .cycleRepeat: music.cycleRepeat()
         case let .jump(id): music.jump(id: id)

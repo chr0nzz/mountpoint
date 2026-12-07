@@ -61,6 +61,30 @@ struct BrowseView: View {
                         .listRowBackground(Color.clear)
                     }
                 }
+                let reading = model.books.filter { b in !b.finished && model.servers.contains { $0.id == b.serverId } }.prefix(5)
+                if !reading.isEmpty {
+                    Section("Continue Listening") {
+                        ForEach(Array(reading)) { b in
+                            Button { model.resumeBook(b) } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Label {
+                                        VStack(alignment: .leading) {
+                                            Text(b.title).foregroundStyle(.primary).lineLimit(1)
+                                            let left = Int(max(0, b.duration - b.position) / 60)
+                                            Text(([b.author.isEmpty ? nil : b.author, "\(Int(b.fraction * 100))%", left >= 60 ? "\(left / 60) h \(left % 60) min left" : (left > 0 ? "\(left) min left" : "Under a minute left")] as [String?]).compactMap { $0 }.joined(separator: " · "))
+                                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                        }
+                                    } icon: {
+                                        Image(systemName: "book.closed")
+                                    }
+                                    ProgressView(value: b.fraction).tint(.accentColor)
+                                }
+                            }
+                            .swipeActions { Button("Remove", systemImage: "xmark", role: .destructive) { model.removeBook(b) } }
+                            .contextMenu { Button("Remove from Continue Listening", systemImage: "xmark") { model.removeBook(b) } }
+                        }
+                    }
+                }
                 let lists = model.playlists.filter { p in model.servers.contains { $0.id == p.serverId } }.prefix(8)
                 if !lists.isEmpty || !model.favoriteSongs.isEmpty || !model.localPlaylists.isEmpty {
                     Section("Playlists") {

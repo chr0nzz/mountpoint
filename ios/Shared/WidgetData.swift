@@ -45,6 +45,7 @@ struct NowPlayingSnapshot: Codable, Hashable, Sendable {
     var upNext: [WidgetQueueItem] = []
     var favorite = false
     var canFavorite = false
+    var book = false
     var accent = Accent.default.rawValue
     var artVersion = 0
 

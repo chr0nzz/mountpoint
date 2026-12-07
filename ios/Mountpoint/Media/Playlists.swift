@@ -320,3 +320,40 @@ extension AppModel {
         pendingFolder = track.location.parent ?? track.location.with(path: "")
     }
 }
+
+extension AppModel {
+    func openBook(_ server: Server, _ location: Location, _ file: RemoteFile, siblings: [RemoteFile]) {
+        let saved = books.first { $0.location == location }
+        let cover = MediaNames.cover(siblings)
+        let track = Track(server: server, location: location, file: file, cover: cover, folderName: location.parent?.name ?? "", title: saved?.title)
+        let start = saved.map { $0.finished ? 0 : $0.position } ?? 0
+        music.playBook(track, at: start, speed: Float(saved?.speed ?? 1))
+        if regularWidth { selection = nil } else { showMusic = true }
+    }
+
+    func resumeBook(_ book: BookProgress) {
+        guard let server = server(book.serverId) else { notify("That server was removed"); return }
+        let file = RemoteFile(name: (book.path as NSString).lastPathComponent, path: book.path, isDirectory: false, size: book.size, modified: .distantPast, hidden: false)
+        let cover = book.cover.map { RemoteFile(name: ($0 as NSString).lastPathComponent, path: $0, isDirectory: false, size: 0, modified: .distantPast, hidden: false) }
+        let track = Track(server: server, location: book.location, file: file, cover: cover, folderName: book.location.parent?.name ?? "", title: book.title)
+        music.playBook(track, at: book.finished ? 0 : book.position, speed: Float(book.speed))
+        if regularWidth { selection = nil } else { showMusic = true }
+    }
+
+    func removeBook(_ book: BookProgress) {
+        _ = try? db.write { try BookProgress.deleteOne($0, key: ["serverId": book.serverId, "share": book.share, "path": book.path]) }
+    }
+
+    func rememberBook() {
+        guard let t = music.current, t.isBook, t.local == nil, music.duration > 0 else { return }
+        let key = "\(t.id)#\(Int(music.elapsed / 10))#\(music.playing)#\(music.speed)"
+        guard key != savedBookKey else { return }
+        savedBookKey = key
+        let book = BookProgress(
+            serverId: t.location.serverId, share: t.location.share, path: t.location.path,
+            title: music.title.isEmpty ? t.label : music.title, author: music.artist, cover: t.cover?.path, size: t.file.size,
+            position: music.elapsed, duration: music.duration, speed: Double(music.speed)
+        )
+        _ = try? db.write { try book.save($0) }
+    }
+}

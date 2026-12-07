@@ -173,9 +173,17 @@ struct NowPlayingPanel: View {
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
             HStack(spacing: 34) {
-                Button("Previous", systemImage: "backward.fill") { m.previous() }.font(.title)
+                if m.isBook {
+                    Button("Back 15 Seconds", systemImage: "gobackward.15") { m.skipBack() }.font(.title)
+                } else {
+                    Button("Previous", systemImage: "backward.fill") { m.previous() }.font(.title)
+                }
                 Button(m.playing ? "Pause" : "Play", systemImage: m.playing ? "pause.fill" : "play.fill") { m.toggle() }.font(.system(size: 40))
-                Button("Next", systemImage: "forward.fill") { m.next() }.font(.title)
+                if m.isBook {
+                    Button("Forward 30 Seconds", systemImage: "goforward.30") { m.skipForward() }.font(.title)
+                } else {
+                    Button("Next", systemImage: "forward.fill") { m.next() }.font(.title)
+                }
             }
             .labelStyle(.iconOnly)
             .foregroundStyle(.primary)

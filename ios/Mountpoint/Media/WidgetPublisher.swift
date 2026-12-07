@@ -79,6 +79,8 @@ final class WidgetPublisher {
         let fav = isFavorite()
         snap.favorite = fav.on
         snap.canFavorite = fav.possible
+        snap.book = music.isBook
+        if music.isBook { snap.upNext = [] }
         snap.accent = accent
         snap.artVersion = artVersion
         WidgetStore.write(snap)
