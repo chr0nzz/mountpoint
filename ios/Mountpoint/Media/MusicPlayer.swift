@@ -111,6 +111,17 @@ final class MusicPlayer {
         load(autoplay: true)
     }
 
+    func restore(tracks: [Track], position start: Int, elapsed: TimeInterval) {
+        guard !tracks.isEmpty, current == nil else { return }
+        localFiles = [:]
+        siblings = []
+        queue = tracks
+        order = Array(queue.indices)
+        position = min(max(start, 0), tracks.count - 1)
+        loadedFolder = nil
+        load(autoplay: false, start: elapsed)
+    }
+
     func enqueue(_ tracks: [Track], next: Bool) {
         guard !tracks.isEmpty else { return }
         guard current != nil else { play(tracks: tracks, start: 0); return }
