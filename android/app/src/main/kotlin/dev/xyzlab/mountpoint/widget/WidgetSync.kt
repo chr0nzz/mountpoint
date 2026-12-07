@@ -1,5 +1,6 @@
 package dev.xyzlab.mountpoint.widget
 
+import dev.xyzlab.mountpoint.media.album
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.core.net.toUri
@@ -58,7 +59,7 @@ class WidgetSync(private val app: MountpointApp, private val scope: CoroutineSco
             hasMedia = item != null,
             title = md.label(),
             artist = md.artist?.toString() ?: "",
-            album = md.albumTitle?.toString() ?: "",
+            album = md.album() ?: "",
             playing = player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING),
             positionMs = player.currentPosition.coerceAtLeast(0),
             durationMs = player.duration.takeIf { it > 0 } ?: 0,

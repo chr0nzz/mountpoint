@@ -1,5 +1,6 @@
 package dev.xyzlab.mountpoint.playon
 
+import dev.xyzlab.mountpoint.media.album
 import android.content.Context
 import android.content.Intent
 import android.media.AudioDeviceInfo
@@ -244,7 +245,7 @@ class PlayOn(private val app: MountpointApp) {
             mime = mime,
             title = (md.title ?: md.displayTitle)?.toString() ?: name.substringBeforeLast('.'),
             artist = md.artist?.toString(),
-            album = md.albumTitle?.toString(),
+            album = md.album(),
             art = art,
             video = mime.startsWith("video/"),
         )

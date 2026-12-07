@@ -35,7 +35,7 @@ object Queue {
                     .setMediaMetadata(
                         MediaMetadata.Builder()
                             .setDisplayTitle(title(f.name))
-                            .setAlbumTitle(folderName)
+                            .setSubtitle(folderName)
                             .setArtworkUri(art)
                             .setIsPlayable(true)
                             .setIsBrowsable(false)
@@ -79,7 +79,7 @@ object Queue {
                     .setMediaMetadata(
                         MediaMetadata.Builder()
                             .setDisplayTitle(title(f.name))
-                            .setAlbumTitle(f.path.substringBeforeLast('/', f.share).substringAfterLast('/'))
+                            .setSubtitle(f.path.substringBeforeLast('/', f.share).substringAfterLast('/'))
                             .setArtworkUri(art)
                             .setIsPlayable(true)
                             .setIsBrowsable(false)

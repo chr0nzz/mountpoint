@@ -47,7 +47,7 @@ object QueueStore {
                 uri = uri.toString(),
                 title = md.displayTitle?.toString(),
                 artist = md.artist?.toString(),
-                album = md.albumTitle?.toString(),
+                album = md.album(),
                 art = md.artworkUri?.toString(),
             )
         }

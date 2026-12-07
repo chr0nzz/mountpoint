@@ -37,7 +37,7 @@ object LocalPlaylists {
             l.serverId, l.share, l.path,
             title = md.label().ifEmpty { Queue.title(l.name) },
             artist = md.artist?.toString() ?: "",
-            album = media.mediaMetadata.albumTitle?.toString() ?: l.parent()?.name ?: "",
+            album = media.mediaMetadata.album() ?: l.parent()?.name ?: "",
             art = media.mediaMetadata.artworkUri?.toString() ?: "",
         )
     }

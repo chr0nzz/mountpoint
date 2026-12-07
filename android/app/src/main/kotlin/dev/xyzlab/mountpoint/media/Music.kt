@@ -41,6 +41,8 @@ data class NowPlaying(
 
 fun MediaMetadata.label(): String = (title ?: displayTitle)?.toString() ?: ""
 
+fun MediaMetadata.album(): String? = (albumTitle ?: subtitle)?.toString()?.ifEmpty { null }
+
 class Music(private val context: Context, private val scope: CoroutineScope) {
     private var future: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null

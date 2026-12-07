@@ -1,5 +1,6 @@
 package dev.xyzlab.mountpoint.ui
 
+import dev.xyzlab.mountpoint.media.album
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -249,7 +250,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         l.serverId, l.share, l.path,
                         title = md.label().ifEmpty { Queue.title(l.name) },
                         artist = md.artist?.toString() ?: "",
-                        album = item.mediaMetadata.albumTitle?.toString() ?: l.parent()?.name ?: "",
+                        album = item.mediaMetadata.album() ?: l.parent()?.name ?: "",
                         art = item.mediaMetadata.artworkUri?.toString() ?: "",
                     ),
                 )
@@ -263,7 +264,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             items.forEach { item ->
                 val l = item.localConfiguration?.uri?.let { MediaUri.parse(it) } ?: return@forEach
                 mp.db.favoriteSongs().save(
-                    dev.xyzlab.mountpoint.data.FavoriteSong(l.serverId, l.share, l.path, item.mediaMetadata.label(), album = item.mediaMetadata.albumTitle?.toString() ?: "", art = item.mediaMetadata.artworkUri?.toString() ?: ""),
+                    dev.xyzlab.mountpoint.data.FavoriteSong(l.serverId, l.share, l.path, item.mediaMetadata.label(), album = item.mediaMetadata.album() ?: "", art = item.mediaMetadata.artworkUri?.toString() ?: ""),
                 )
             }
             if (items.isNotEmpty()) notify(if (items.size == 1) "Added to favourite songs" else "Added ${items.size} favourite songs")
@@ -369,7 +370,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val text = dev.xyzlab.mountpoint.media.LrcLib.find(
             getApplication<Application>().cacheDir,
             "$artist|$title|${durationMs / 1000}",
-            dev.xyzlab.mountpoint.media.LrcLib.Query(title, artist, metadata.albumTitle?.toString(), (durationMs / 1000).toInt()),
+            dev.xyzlab.mountpoint.media.LrcLib.Query(title, artist, metadata.album(), (durationMs / 1000).toInt()),
         ) ?: return
         if (lyricsFor == mediaId && _lyrics.value.isEmpty()) _lyrics.value = Lyrics.parse(text)
     }

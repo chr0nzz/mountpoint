@@ -1,5 +1,6 @@
 package dev.xyzlab.mountpoint.ui.player
 
+import dev.xyzlab.mountpoint.media.album
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
@@ -325,7 +326,7 @@ fun MiniPlayer(vm: AppViewModel, onOpen: () -> Unit) {
                 Artwork(state.metadata.artworkData ?: state.metadata.artworkUri, Modifier.size(48.dp), 12)
                 Column(Modifier.weight(1f)) {
                     Text(state.metadata.label(), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text((state.metadata.artist ?: state.metadata.albumTitle)?.toString() ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(state.metadata.artist?.toString() ?: state.metadata.album() ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 FilledTonalIconButton(onClick = vm.music::toggle, shape = RoundedCornerShape(14.dp)) { Icon(if (state.playing) MpIcons.Pause else MpIcons.Play, if (state.playing) "Pause" else "Play") }
                 IconButton(onClick = vm.music::next) { Icon(MpIcons.Next, "Next") }
@@ -376,7 +377,7 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit, onOpenFolder: (dev.xyzlab.
             IconButton(onClick = onBack) { Icon(MpIcons.Down, "Close") }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Playing from", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(state.metadata.albumTitle?.toString() ?: "", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text((state.metadata.subtitle ?: state.metadata.albumTitle)?.toString() ?: "", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (activeOutput != PlayOn.PHONE) {
                     Text("Playing on ${outputs.firstOrNull { it.id == activeOutput }?.name ?: "speaker"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -434,7 +435,7 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit, onOpenFolder: (dev.xyzlab.
             }
             val folder = state.item?.localConfiguration?.uri?.let { dev.xyzlab.mountpoint.media.MediaUri.parse(it) }?.parent()
             Text(
-                listOfNotNull(state.metadata.artist?.toString(), state.metadata.albumTitle?.toString()).joinToString(" · "),
+                listOfNotNull(state.metadata.artist?.toString(), state.metadata.album()).joinToString(" · "),
                 Modifier.clickable(enabled = folder != null) { folder?.let(onOpenFolder) },
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
@@ -566,7 +567,7 @@ fun InlinePlayer(vm: AppViewModel, onExpand: () -> Unit, modifier: Modifier = Mo
                 Text(state.metadata.label(), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 FavoriteButton(vm, state.item, state.metadata)
             }
-            Text(listOfNotNull(state.metadata.artist?.toString(), state.metadata.albumTitle?.toString()).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(state.metadata.artist?.toString(), state.metadata.album()).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (activeOutput != PlayOn.PHONE) {
                 Text("Playing on ${outputs.firstOrNull { it.id == activeOutput }?.name ?: "speaker"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
@@ -595,6 +596,7 @@ fun InlinePlayer(vm: AppViewModel, onExpand: () -> Unit, modifier: Modifier = Mo
 
 @Composable
 fun FavoriteButton(vm: AppViewModel, item: androidx.media3.common.MediaItem?, metadata: androidx.media3.common.MediaMetadata) {
+    if (dev.xyzlab.mountpoint.media.Books.isBook(item)) return
     val favorites by vm.favoriteSongs.collectAsState()
     val location = item?.localConfiguration?.uri?.let { dev.xyzlab.mountpoint.media.MediaUri.parse(it) } ?: return
     val on = favorites.any { it.location == location }

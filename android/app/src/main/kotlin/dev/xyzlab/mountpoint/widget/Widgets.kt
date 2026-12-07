@@ -135,7 +135,7 @@ fun PlainButton(res: Int, label: String, action: Action, size: Dp = 44.dp) {
 
 @Composable
 fun Heart(state: WidgetState, size: Dp = 44.dp) {
-    if (state.song.isEmpty()) return
+    if (state.song.isEmpty() || state.book) return
     CircleIconButton(
         ImageProvider(if (state.favorite) R.drawable.widget_heart_filled else R.drawable.widget_heart),
         if (state.favorite) "Remove from favourite songs" else "Add to favourite songs",

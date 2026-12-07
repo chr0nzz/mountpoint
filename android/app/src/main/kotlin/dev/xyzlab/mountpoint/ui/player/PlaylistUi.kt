@@ -1,5 +1,6 @@
 package dev.xyzlab.mountpoint.ui.player
 
+import dev.xyzlab.mountpoint.media.album
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -139,7 +140,7 @@ fun QueuePanel(vm: AppViewModel, queue: List<MediaItem>, current: Int) {
                         Text("${i + 1}", Modifier.width(28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                             Text(item.mediaMetadata.label(), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (playing) FontWeight.SemiBold else FontWeight.Normal)
-                            val sub = item.mediaMetadata.artist?.toString() ?: item.mediaMetadata.albumTitle?.toString()
+                            val sub = item.mediaMetadata.artist?.toString() ?: item.mediaMetadata.album()
                             if (!sub.isNullOrEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Handle(this@ReorderableItem, onStart = { dragFrom = i }, onStop = {
