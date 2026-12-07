@@ -38,6 +38,7 @@ final class AppModel {
     var showInspector = true
     var regularWidth = false
     var showQueue = false
+    var pendingFolder: Location?
 
     private(set) var servers: [Server] = []
     private(set) var favorites: [Favorite] = []

@@ -151,6 +151,11 @@ struct BrowseView: View {
             }
         }
         .modifier(Inspecting())
+        .task(id: model.pendingFolder) {
+            guard let target = model.pendingFolder else { return }
+            model.pendingFolder = nil
+            path = [.folder(target)]
+        }
     }
 
     private func open(_ s: Server) {

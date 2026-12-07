@@ -499,6 +499,7 @@ struct MusicView: View {
     @State private var playOnOpen = false
     @State private var scrub: Double?
     @State private var savingQueue: [Track]?
+    @State private var swipe: CGFloat = 0
 
     var body: some View {
         let m = model.music
@@ -511,6 +512,17 @@ struct MusicView: View {
                     QueueList { savingQueue = m.playOrder }
                 default:
                     Artwork(image: m.artwork).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 14)).shadow(radius: 30, y: 20).padding(.horizontal, 28).padding(.top, 24)
+                        .offset(x: swipe)
+                        .gesture(
+                            DragGesture(minimumDistance: 20)
+                                .onChanged { swipe = $0.translation.width }
+                                .onEnded { v in
+                                    if v.translation.width < -90 { m.next() } else if v.translation.width > 90 { m.previous() }
+                                    withAnimation(.spring) { swipe = 0 }
+                                }
+                        )
+                        .accessibilityAction(named: "Next Song") { m.next() }
+                        .accessibilityAction(named: "Previous Song") { m.previous() }
                 }
             }
             .frame(maxHeight: .infinity)
@@ -518,10 +530,37 @@ struct MusicView: View {
                 HStack {
                     VStack(alignment: .leading) {
                         Text(m.title).font(.title2.bold()).lineLimit(1)
-                        Text([m.artist, m.album].filter { !$0.isEmpty }.joined(separator: " · ")).font(.title3).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                        Button { model.openFolder(of: m.current) } label: {
+                            Text([m.artist, m.album].filter { !$0.isEmpty }.joined(separator: " · ")).font(.title3).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Opens the folder")
                     }
                     Spacer()
                     FavoriteButton().font(.title2).padding(.trailing, 6)
+                    Menu {
+                        Section("Sleep Timer") {
+                            ForEach(MusicPlayer.sleepChoices, id: \.self) { mins in
+                                Button("\(mins) Minutes") { m.sleep(minutes: mins) }
+                            }
+                            if m.sleepAtEndOfSong {
+                                Button("End of Song", systemImage: "checkmark") { m.sleepAtEnd() }
+                            } else {
+                                Button("End of Song") { m.sleepAtEnd() }
+                            }
+                            if m.sleepUntil != nil || m.sleepAtEndOfSong { Button("Turn Off Timer") { m.cancelSleep() } }
+                        }
+                        Section("Speed") {
+                            Picker("Speed", selection: Binding(get: { m.speed }, set: { m.setSpeed($0) })) {
+                                ForEach(MusicPlayer.speeds, id: \.self) { Text(speedLabel($0)).tag($0) }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: m.sleepUntil != nil || m.sleepAtEndOfSong ? "moon.zzz.fill" : "ellipsis")
+                            .padding(10)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                    }
+                    .accessibilityLabel("More")
                     Button("Stop", systemImage: "xmark") { m.stop(); dismiss() }.labelStyle(.iconOnly).padding(10).glassEffect(.regular.interactive(), in: .circle)
                 }
                 if let e = m.error { Text(e).font(.footnote).foregroundStyle(.red) }
@@ -562,6 +601,25 @@ struct MusicView: View {
                     .labelStyle(.iconOnly).font(.title3)
                     .padding(.horizontal, 22).frame(height: 50)
                     .glassEffect(.regular.interactive(), in: .capsule)
+                }
+                if panel != 2 {
+                    let next = m.upNext.prefix(2)
+                    if !next.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Up Next").font(.caption.weight(.semibold)).foregroundStyle(.tint)
+                            ForEach(Array(next.enumerated()), id: \.offset) { _, item in
+                                Button { m.jump(id: item.id) } label: {
+                                    Text(item.title).font(.subheadline).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 3).contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                if let until = m.sleepUntil {
+                    Text("Stops at \(until.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(.tint).frame(maxWidth: .infinity)
+                } else if m.sleepAtEndOfSong {
+                    Text("Stops at the end of this song").font(.caption).foregroundStyle(.tint).frame(maxWidth: .infinity)
                 }
                 Text(model.playOn.activeName.map { "Playing on \($0)" } ?? "Playing from \(m.album)").font(.caption).foregroundStyle(.white.opacity(0.5)).frame(maxWidth: .infinity)
             }
@@ -632,4 +690,8 @@ struct AirPlayButton: UIViewRepresentable {
 struct QuickLookItem: Identifiable {
     var url: URL
     var id: String { url.path }
+}
+
+func speedLabel(_ s: Float) -> String {
+    (s == s.rounded() ? String(Int(s)) : String(format: "%g", s)) + "×"
 }

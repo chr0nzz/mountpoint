@@ -43,6 +43,7 @@ struct RootView: View {
         .tabBarMinimizeBehavior(.onScrollDown)
         .onAppear { model.regularWidth = size == .regular }
         .onChange(of: size) { model.regularWidth = size == .regular }
+        .onChange(of: model.pendingFolder) { if model.pendingFolder != nil { tab = "browse" } }
         .modifier(PlayerAccessory(active: model.music.active) { model.showMusic = true })
         .modifier(ExportHost())
         .fullScreenCover(item: $model.opened) { request in

@@ -312,3 +312,11 @@ extension AppModel {
         }
     }
 }
+
+extension AppModel {
+    func openFolder(of track: Track?) {
+        guard let track, track.local == nil else { return }
+        showMusic = false
+        pendingFolder = track.location.parent ?? track.location.with(path: "")
+    }
+}

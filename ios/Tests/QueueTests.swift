@@ -74,4 +74,20 @@ struct QueueTests {
         let back = try JSONDecoder().decode(SavedQueue.self, from: JSONEncoder().encode(q))
         #expect(back == q)
     }
+
+    @Test func sleepTimerAndSpeed() {
+        let m = player()
+        m.sleep(minutes: 15)
+        #expect(m.sleepUntil != nil)
+        #expect(!m.sleepAtEndOfSong)
+        m.sleepAtEnd()
+        #expect(m.sleepUntil == nil)
+        #expect(m.sleepAtEndOfSong)
+        m.cancelSleep()
+        #expect(!m.sleepAtEndOfSong)
+        m.setSpeed(1.5)
+        #expect(m.speed == 1.5)
+        #expect(speedLabel(1.5) == "1.5×")
+        #expect(speedLabel(2) == "2×")
+    }
 }

@@ -34,6 +34,12 @@ final class MusicPlayer {
     private(set) var lyrics: [LyricLine] = []
     private(set) var error: String?
     private(set) var shuffle = false
+    private(set) var speed: Float = 1
+    private(set) var sleepUntil: Date?
+    private(set) var sleepAtEndOfSong = false
+    @ObservationIgnored private var sleepTask: Task<Void, Never>?
+    static let speeds: [Float] = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5]
+    static let sleepChoices = [15, 30, 45, 60]
     var repeatMode: RepeatMode = .off
 
     var current: Track? { order.indices.contains(position) ? queue[order[position]] : nil }
@@ -199,6 +205,37 @@ final class MusicPlayer {
         load(autoplay: true, start: start)
     }
 
+    func setSpeed(_ value: Float) {
+        speed = value
+        player.defaultRate = value
+        if player.timeControlStatus != .paused { player.rate = value }
+    }
+
+    func sleep(minutes: Int) {
+        sleepAtEndOfSong = false
+        let until = Date.now.addingTimeInterval(TimeInterval(minutes * 60))
+        sleepUntil = until
+        sleepTask?.cancel()
+        sleepTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(until.timeIntervalSinceNow))
+            guard !Task.isCancelled, let self else { return }
+            if self.playing { self.toggle() }
+            self.sleepUntil = nil
+        }
+    }
+
+    func sleepAtEnd() {
+        sleepTask?.cancel()
+        sleepUntil = nil
+        sleepAtEndOfSong = true
+    }
+
+    func cancelSleep() {
+        sleepTask?.cancel()
+        sleepUntil = nil
+        sleepAtEndOfSong = false
+    }
+
     func toggle() {
         if let remote {
             playing.toggle()
@@ -317,6 +354,14 @@ final class MusicPlayer {
     }
 
     private func finished() {
+        if sleepAtEndOfSong {
+            sleepAtEndOfSong = false
+            if remote != nil, playing { toggle() }
+            playing = false
+            seek(0)
+            updateNowPlaying()
+            return
+        }
         if repeatMode == .one {
             if remote != nil { load(autoplay: true) } else { seek(0); player.play() }
             return

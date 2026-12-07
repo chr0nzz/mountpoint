@@ -43,7 +43,7 @@ final class PlayerUITests: XCTestCase {
     func testMusicPlaysWithLyricsAndMiniPlayer() throws {
         let app = try launch(["Media", "Music", "Album", "01 Song.flac"])
         XCTAssertTrue(app.staticTexts["Song 1"].firstMatch.waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["Test Artist · Test Album"].firstMatch.exists)
+        XCTAssertTrue(app.buttons["Test Artist · Test Album"].firstMatch.exists || app.staticTexts["Test Artist · Test Album"].firstMatch.exists)
         app.buttons["Lyrics"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["first line"].firstMatch.waitForExistence(timeout: 5))
         let pause = app.buttons["Pause"].firstMatch
