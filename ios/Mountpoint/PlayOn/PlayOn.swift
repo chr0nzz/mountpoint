@@ -158,7 +158,7 @@ struct Output: Identifiable, Hashable {
 final class PlayOn: NSObject {
     static let phone = "phone"
 
-    private(set) var outputs: [Output] = [Output(id: PlayOn.phone, name: "This iPhone", detail: "AirPlay and Bluetooth through Control Center", kind: .phone)]
+    private(set) var outputs: [Output] = [Output(id: PlayOn.phone, name: Device.thisOne, detail: "AirPlay and Bluetooth through Control Center", kind: .phone)]
     private(set) var active = PlayOn.phone
     private(set) var searching = false
     private(set) var connecting: String?
@@ -176,7 +176,7 @@ final class PlayOn: NSObject {
     @ObservationIgnored private var debugRenderers: [String] = []
 
     var isRemote: Bool { active != PlayOn.phone }
-    var activeName: String? { outputs.first { $0.id == active }?.name }
+    var activeName: String? { active == PlayOn.phone ? nil : outputs.first { $0.id == active }?.name }
 
     override init() {
         super.init()
@@ -237,7 +237,7 @@ final class PlayOn: NSObject {
     }
 
     private func publish() {
-        var list = [Output(id: PlayOn.phone, name: "This iPhone", detail: "AirPlay and Bluetooth through Control Center", kind: .phone)]
+        var list = [Output(id: PlayOn.phone, name: Device.thisOne, detail: "AirPlay and Bluetooth through Control Center", kind: .phone)]
         let dm = GCKCastContext.sharedInstance().discoveryManager
         castDevices = (0..<dm.deviceCount).map { dm.device(at: $0) }
         for d in castDevices {

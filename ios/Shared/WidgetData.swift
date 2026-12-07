@@ -18,6 +18,12 @@ struct WidgetOutputInfo: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+@MainActor
+enum Device {
+    static var thisOne: String { UIDevice.current.userInterfaceIdiom == .pad ? "This iPad" : "This iPhone" }
+    static var here: String { UIDevice.current.userInterfaceIdiom == .pad ? "On This iPad" : "On This iPhone" }
+}
+
 struct WidgetQueueItem: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var title: String

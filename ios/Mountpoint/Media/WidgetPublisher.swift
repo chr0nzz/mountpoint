@@ -62,7 +62,7 @@ final class WidgetPublisher {
             let active = playOn.outputs.first { $0.id == playOn.active }
             snap.outputKind = active.map { o in o.kind == .phone ? "phone" : (o.tv ? "tv" : "speaker") } ?? "phone"
             snap.outputs = playOn.outputs.prefix(4).map { o in
-                WidgetOutputInfo(id: o.id, name: o.kind == .phone ? "This iPhone" : o.name, detail: o.kind == .phone ? "" : o.detail, kind: o.kind == .phone ? "phone" : (o.tv ? "tv" : "speaker"), active: o.id == playOn.active)
+                WidgetOutputInfo(id: o.id, name: o.kind == .phone ? Device.thisOne : o.name, detail: o.kind == .phone ? "" : o.detail, kind: o.kind == .phone ? "phone" : (o.tv ? "tv" : "speaker"), active: o.id == playOn.active)
             }
         }
         snap.upNext = music.upNext.map { WidgetQueueItem(id: $0.id, title: $0.title) }

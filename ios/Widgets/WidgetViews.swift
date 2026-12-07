@@ -36,7 +36,7 @@ struct Look {
         }
     }
 
-    var outputName: String { snap.outputKind == "phone" ? "This iPhone" : snap.output }
+    @MainActor var outputName: String { snap.outputKind == "phone" ? Device.thisOne : snap.output }
 }
 
 struct ArtView: View {
