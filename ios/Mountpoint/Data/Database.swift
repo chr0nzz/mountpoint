@@ -87,6 +87,20 @@ enum AppDatabase {
                 t.primaryKey(["serverId", "share", "path"])
             }
         }
+        m.registerMigration("v7") { db in
+            try db.create(table: "favorite_songs") { t in
+                t.column("serverId", .text).notNull().indexed().references("servers", onDelete: .cascade)
+                t.column("share", .text).notNull()
+                t.column("path", .text).notNull()
+                t.column("title", .text).notNull()
+                t.column("artist", .text).notNull().defaults(to: "")
+                t.column("album", .text).notNull().defaults(to: "")
+                t.column("cover", .text)
+                t.column("size", .integer).notNull().defaults(to: 0)
+                t.column("addedAt", .datetime).notNull()
+                t.primaryKey(["serverId", "share", "path"])
+            }
+        }
         return m
     }
 

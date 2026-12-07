@@ -152,7 +152,10 @@ struct NowPlayingPanel: View {
                 .shadow(radius: 20, y: 10)
                 .onTapGesture { model.showMusic = true }
             VStack(spacing: 2) {
-                Text(m.title).font(.title3.bold()).lineLimit(1)
+                HStack {
+                    Text(m.title).font(.title3.bold()).lineLimit(1)
+                    FavoriteButton()
+                }
                 Text([m.artist, m.album].filter { !$0.isEmpty }.joined(separator: " · ")).foregroundStyle(.secondary).lineLimit(1)
                 if let name = model.playOn.activeName {
                     Text("Playing on \(name)").font(.caption).foregroundStyle(.tint)

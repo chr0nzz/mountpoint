@@ -218,3 +218,51 @@ extension AppModel {
         return n
     }
 }
+
+extension AppModel {
+    func isFavoriteSong(_ track: Track?) -> Bool {
+        guard let track, track.local == nil else { return false }
+        return favoriteSongs.contains { $0.location == track.location }
+    }
+
+    func toggleFavoriteSong(_ track: Track?) {
+        guard let track, track.local == nil else { notify("Only songs on a server can be favorites"); return }
+        let current = music.current?.id == track.id
+        let song = FavoriteSong(
+            serverId: track.location.serverId, share: track.location.share, path: track.location.path,
+            title: current && !music.title.isEmpty ? music.title : track.label,
+            artist: current ? music.artist : "",
+            album: track.folderName, cover: track.cover?.path, size: track.file.size
+        )
+        let on = isFavoriteSong(track)
+        _ = try? db.write { db in
+            if on { try FavoriteSong.deleteOne(db, key: ["serverId": song.serverId, "share": song.share, "path": song.path]) } else { try song.save(db) }
+        }
+    }
+
+    func favorite(_ picks: [Pick]) {
+        Task {
+            let tracks = (try? await songs(picks.filter { $0.file.kind == .audio })) ?? []
+            _ = try? await db.write { db in
+                for t in tracks {
+                    try FavoriteSong(serverId: t.location.serverId, share: t.location.share, path: t.location.path, title: t.label, album: t.folderName, cover: t.cover?.path, size: t.file.size).save(db)
+                }
+            }
+            if !tracks.isEmpty { notify(tracks.count == 1 ? "Added to Favorite Songs" : "Added \(tracks.count) Favorite Songs") }
+        }
+    }
+
+    func favoriteTracks(_ list: [FavoriteSong]) -> [Track] {
+        list.compactMap { f in
+            guard let server = server(f.serverId) else { return nil }
+            let name = (f.path as NSString).lastPathComponent
+            let file = RemoteFile(name: name, path: f.path, isDirectory: false, size: f.size, modified: .distantPast, hidden: false)
+            let cover = f.cover.map { RemoteFile(name: ($0 as NSString).lastPathComponent, path: $0, isDirectory: false, size: 0, modified: .distantPast, hidden: false) }
+            return Track(server: server, location: f.location, file: file, cover: cover, folderName: f.album, title: f.title)
+        }
+    }
+
+    func removeFavoriteSong(_ f: FavoriteSong) {
+        _ = try? db.write { try FavoriteSong.deleteOne($0, key: ["serverId": f.serverId, "share": f.share, "path": f.path]) }
+    }
+}

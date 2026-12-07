@@ -62,8 +62,22 @@ struct BrowseView: View {
                     }
                 }
                 let lists = model.playlists.filter { p in model.servers.contains { $0.id == p.serverId } }.prefix(8)
-                if !lists.isEmpty {
+                if !lists.isEmpty || !model.favoriteSongs.isEmpty {
                     Section("Playlists") {
+                        if !model.favoriteSongs.isEmpty {
+                            NavigationLink {
+                                FavoriteSongsView()
+                            } label: {
+                                Label {
+                                    VStack(alignment: .leading) {
+                                        Text("Favorite Songs")
+                                        Text("\(model.favoriteSongs.count) \(model.favoriteSongs.count == 1 ? "song" : "songs")").font(.caption).foregroundStyle(.secondary)
+                                    }
+                                } icon: {
+                                    Image(systemName: "heart.fill")
+                                }
+                            }
+                        }
                         ForEach(Array(lists)) { p in
                             Button { path.append(.playlist(p.location)) } label: {
                                 Label {

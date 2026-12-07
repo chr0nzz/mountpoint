@@ -43,11 +43,13 @@ final class AppModel {
     private(set) var favorites: [Favorite] = []
     private(set) var recents: [Recent] = []
     private(set) var playlists: [PlaylistRef] = []
+    private(set) var favoriteSongs: [FavoriteSong] = []
     private(set) var status: [String: Status] = [:]
     var search = SearchState()
 
     @ObservationIgnored private var observers: [AnyDatabaseCancellable] = []
     @ObservationIgnored private var searchTask: Task<Void, Never>?
+    @ObservationIgnored var savedQueueKey = ""
 
     static let maxFolders = 2000
 
@@ -62,10 +64,14 @@ final class AppModel {
         playOn.attach = { [weak music] in music?.attach($0) }
         let publisher = WidgetPublisher(music: music, playOn: playOn)
         widgets = publisher
-        music.onChange = { [weak publisher] in publisher?.changed() }
+        music.onChange = { [weak publisher, weak self] in
+            publisher?.changed()
+            self?.rememberQueue()
+        }
         playOn.onChange = { [weak publisher] in publisher?.changed() }
         WidgetBridge.handler = { [weak self] command in await self?.handleWidget(command) }
         observe()
+        restoreQueue()
     }
 
     static func live() -> AppModel {
@@ -87,6 +93,8 @@ final class AppModel {
             .start(in: db, scheduling: .immediate, onError: { _ in }) { [weak self] in self?.servers = $0 })
         observers.append(ValueObservation.tracking { try Favorite.order(Column("name").collating(.localizedCaseInsensitiveCompare)).fetchAll($0) }
             .start(in: db, scheduling: .immediate, onError: { _ in }) { [weak self] in self?.favorites = $0 })
+        observers.append(ValueObservation.tracking { try FavoriteSong.order(Column("addedAt").desc).fetchAll($0) }
+            .start(in: db, scheduling: .immediate, onError: { _ in }) { [weak self] in self?.favoriteSongs = $0 })
         observers.append(ValueObservation.tracking { try PlaylistRef.order(Column("openedAt").desc).fetchAll($0) }
             .start(in: db, scheduling: .immediate, onError: { _ in }) { [weak self] in self?.playlists = $0 })
         observers.append(ValueObservation.tracking { try Recent.order(Column("openedAt").desc).limit(100).fetchAll($0) }
@@ -195,7 +203,9 @@ final class AppModel {
 
     func handleWidget(_ command: WidgetCommand) async {
         switch command {
-        case .toggle: if music.active { music.toggle() }
+        case .toggle:
+            if !music.active { restoreQueue() }
+            if music.active { music.toggle() }
         case .next: music.next()
         case .previous: music.previous()
         case .shuffle: music.toggleShuffle()

@@ -329,3 +329,79 @@ struct QueueList: View {
         .scrollContentBackground(.hidden)
     }
 }
+
+struct FavoriteButton: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let on = model.isFavoriteSong(model.music.current)
+        if let current = model.music.current, current.local == nil {
+            Button(on ? "Remove from Favorite Songs" : "Add to Favorite Songs", systemImage: on ? "heart.fill" : "heart") { model.toggleFavoriteSong(current) }
+                .labelStyle(.iconOnly)
+                .foregroundStyle(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                .contentTransition(.symbolEffect(.replace))
+                .accessibilityIdentifier("favorite-song")
+        }
+    }
+}
+
+struct FavoriteSongsView: View {
+    @Environment(AppModel.self) private var model
+    @State private var saving: [Track]?
+
+    var body: some View {
+        let songs = model.favoriteSongs.filter { s in model.servers.contains { $0.id == s.serverId } }
+        Group {
+            if songs.isEmpty {
+                ContentUnavailableView("No Favorite Songs", systemImage: "heart", description: Text("Tap the heart in the player, or touch and hold a song and choose Add to Favorite Songs."))
+            } else {
+                List {
+                    Section {
+                        HStack(spacing: 12) {
+                            Button { play(songs, from: 0, shuffled: false) } label: { Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity) }
+                                .buttonStyle(.glassProminent)
+                            Button { play(songs, from: 0, shuffled: true) } label: { Label("Shuffle", systemImage: "shuffle").frame(maxWidth: .infinity) }
+                                .buttonStyle(.glass)
+                        }
+                        .controlSize(.large)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                    }
+                    Section {
+                        ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
+                            Button { play(songs, from: i, shuffled: false) } label: {
+                                HStack(spacing: 12) {
+                                    KindTile(kind: .audio, name: s.title)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(s.title).foregroundStyle(.primary).lineLimit(1)
+                                        Text([s.artist, s.album].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                }
+                            }
+                        }
+                        .onDelete { offsets in offsets.map { songs[$0] }.forEach(model.removeFavoriteSong) }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Favorite Songs")
+        .navigationSubtitle("\(songs.count) \(songs.count == 1 ? "song" : "songs")")
+        .toolbar {
+            if !songs.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Save as Playlist", systemImage: "music.note.list") { saving = model.favoriteTracks(songs) }
+                }
+            }
+        }
+        .sheet(item: Binding(get: { saving.map { TrackBatch(tracks: $0) } }, set: { if $0 == nil { saving = nil } })) { batch in
+            NewPlaylistView(tracks: batch.tracks)
+        }
+    }
+
+    private func play(_ songs: [FavoriteSong], from start: Int, shuffled: Bool) {
+        let tracks = model.favoriteTracks(songs)
+        guard !tracks.isEmpty else { return }
+        model.music.play(tracks: tracks, start: start, shuffled: shuffled)
+        if model.regularWidth { model.selection = nil } else { model.showMusic = true }
+    }
+}

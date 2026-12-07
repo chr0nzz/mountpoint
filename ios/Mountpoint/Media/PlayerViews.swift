@@ -521,6 +521,7 @@ struct MusicView: View {
                         Text([m.artist, m.album].filter { !$0.isEmpty }.joined(separator: " · ")).font(.title3).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
                     }
                     Spacer()
+                    FavoriteButton().font(.title2).padding(.trailing, 6)
                     Button("Stop", systemImage: "xmark") { m.stop(); dismiss() }.labelStyle(.iconOnly).padding(10).glassEffect(.regular.interactive(), in: .circle)
                 }
                 if let e = m.error { Text(e).font(.footnote).foregroundStyle(.red) }

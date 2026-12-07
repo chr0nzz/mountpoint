@@ -58,4 +58,20 @@ struct QueueTests {
         #expect(m.current?.label == "x")
         m.stop()
     }
+
+    @Test func restoresPausedAtTheSavedSong() {
+        let m = player()
+        m.restore(tracks: [track("a"), track("b"), track("c")], position: 1, elapsed: 42)
+        #expect(m.current?.label == "b")
+        #expect(!m.playing)
+        m.restore(tracks: [track("x")], position: 0, elapsed: 0)
+        #expect(m.current?.label == "b")
+        m.stop()
+    }
+
+    @Test func savedQueueRoundTrips() throws {
+        let q = SavedQueue(tracks: [SavedTrack(serverId: "q", share: "Media", path: "Music/a.flac", name: "a.flac", size: 3, modified: Date(timeIntervalSince1970: 100), cover: "Music/cover.jpg", folderName: "Music", title: "A")], position: 0, elapsed: 12.5)
+        let back = try JSONDecoder().decode(SavedQueue.self, from: JSONEncoder().encode(q))
+        #expect(back == q)
+    }
 }

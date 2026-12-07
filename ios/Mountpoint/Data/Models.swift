@@ -70,6 +70,23 @@ enum ServerIcon: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+struct FavoriteSong: Codable, Hashable, Identifiable, Sendable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "favorite_songs"
+
+    var serverId: String
+    var share: String
+    var path: String
+    var title: String
+    var artist = ""
+    var album = ""
+    var cover: String?
+    var size: Int64 = 0
+    var addedAt = Date.now
+
+    var id: String { serverId + "/" + share + "/" + path }
+    var location: Location { Location(serverId: serverId, share: share, path: path) }
+}
+
 struct PlaylistRef: Codable, Hashable, Identifiable, Sendable, FetchableRecord, PersistableRecord {
     static let databaseTableName = "playlists"
 

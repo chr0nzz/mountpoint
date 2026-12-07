@@ -296,6 +296,9 @@ struct FolderView: View {
     private func musicActions(_ list: [Pick]) -> some View {
         Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { model.enqueue(list, next: true); finishSelecting() }
         Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { model.enqueue(list, next: false); finishSelecting() }
+        if list.contains(where: { $0.file.kind == .audio }) {
+            Button("Add to Favorite Songs", systemImage: "heart") { model.favorite(list); finishSelecting() }
+        }
         Button("Add to Playlist…", systemImage: "music.note.list") {
             finishSelecting()
             Task {
