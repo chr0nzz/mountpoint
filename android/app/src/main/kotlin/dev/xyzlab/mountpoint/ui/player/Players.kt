@@ -383,7 +383,10 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit, onSavePlaylist: () -> Unit
     }
     val controls: @Composable () -> Unit = {
         Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
-            Text(state.metadata.label(), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(state.metadata.label(), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                FavoriteButton(vm, state.item, state.metadata)
+            }
             Text(listOfNotNull(state.metadata.artist?.toString(), state.metadata.albumTitle?.toString()).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             Spacer(Modifier.height(8.dp))
@@ -483,7 +486,10 @@ fun InlinePlayer(vm: AppViewModel, onExpand: () -> Unit, modifier: Modifier = Mo
         Artwork(state.metadata.artworkData ?: state.metadata.artworkUri, Modifier.weight(1f, fill = false).widthIn(max = 420.dp).aspectRatio(1f).clickable(onClick = onExpand), 28)
         Spacer(Modifier.height(20.dp))
         Column(Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
-            Text(state.metadata.label(), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(state.metadata.label(), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                FavoriteButton(vm, state.item, state.metadata)
+            }
             Text(listOfNotNull(state.metadata.artist?.toString(), state.metadata.albumTitle?.toString()).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (activeOutput != PlayOn.PHONE) {
                 Text("Playing on ${outputs.firstOrNull { it.id == activeOutput }?.name ?: "speaker"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -508,5 +514,15 @@ fun InlinePlayer(vm: AppViewModel, onExpand: () -> Unit, modifier: Modifier = Mo
             }
             TextButton(onClick = onExpand, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Lyrics and queue") }
         }
+    }
+}
+
+@Composable
+fun FavoriteButton(vm: AppViewModel, item: androidx.media3.common.MediaItem?, metadata: androidx.media3.common.MediaMetadata) {
+    val favorites by vm.favoriteSongs.collectAsState()
+    val location = item?.localConfiguration?.uri?.let { dev.xyzlab.mountpoint.media.MediaUri.parse(it) } ?: return
+    val on = favorites.any { it.location == location }
+    IconButton(onClick = { vm.toggleFavoriteSong(item, metadata) }) {
+        Icon(if (on) MpIcons.HeartFilled else MpIcons.Heart, if (on) "Remove from favourite songs" else "Add to favourite songs", tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -84,6 +84,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object SettingsRoute
 @Serializable data object OfflineRoute
 @Serializable data object CopyRoute
+@Serializable data object FavoriteSongsRoute
 @Serializable data class PlaylistRoute(val serverId: String, val share: String, val path: String)
 @Serializable data object MusicRoute
 @Serializable data class PhotoRoute(val serverId: String, val share: String, val folder: String, val name: String)
@@ -296,6 +297,7 @@ private fun Routes(vm: AppViewModel, nav: NavHostController, onFile: (Server, Lo
                 onOpen = { nav.navigate(it.route()) },
                 onOffline = { nav.navigate(OfflineRoute) },
                 onPlaylist = { nav.navigate(PlaylistRoute(it.serverId, it.share, it.path)) },
+                onFavoriteSongs = { nav.navigate(FavoriteSongsRoute) },
             )
         }
         composable<RecentRoute> {
@@ -306,6 +308,9 @@ private fun Routes(vm: AppViewModel, nav: NavHostController, onFile: (Server, Lo
         }
         composable<TransfersRoute> { TransfersScreen(vm) }
         composable<MusicRoute> { MusicScreen(vm, onBack = { nav.popBackStack() }, onSavePlaylist = { nav.navigate(CopyRoute) }) }
+        composable<FavoriteSongsRoute> {
+            dev.xyzlab.mountpoint.ui.player.FavoriteSongsScreen(vm, onBack = { nav.popBackStack() }, onOpenPlayer = { nav.navigate(MusicRoute) }, onSave = { nav.navigate(CopyRoute) })
+        }
         composable<PlaylistRoute> { e ->
             val r = e.toRoute<PlaylistRoute>()
             dev.xyzlab.mountpoint.ui.player.PlaylistScreen(vm, Location(r.serverId, r.share, r.path), onBack = { nav.popBackStack() }, onOpenPlayer = { nav.navigate(MusicRoute) })

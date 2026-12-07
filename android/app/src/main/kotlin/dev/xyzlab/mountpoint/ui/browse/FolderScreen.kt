@@ -314,6 +314,7 @@ fun FolderScreen(
             onRename = if (list.size == 1) ({ naming = Naming.Rename(list[0]) }) else null,
             onDelete = { deleting = list },
             onQueue = { next -> vm.enqueue(list, next) },
+            onFavorite = { vm.favoritePicks(list) },
             onPlaylist = {
                 scope.launch {
                     val items = runCatching { vm.songs(list) }.getOrElse { vm.notify(it.message ?: "Couldn't read those songs"); return@launch }

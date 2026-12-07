@@ -187,6 +187,70 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         moved
     }.recoverCatching { throw Exception(it.message ?: "Could not rename") }
 
+    val favoriteSongs: StateFlow<List<dev.xyzlab.mountpoint.data.FavoriteSong>> = mp.db.favoriteSongs().all().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun isFavoriteSong(item: MediaItem?): Boolean {
+        val l = item?.localConfiguration?.uri?.let { MediaUri.parse(it) } ?: return false
+        return favoriteSongs.value.any { it.location == l }
+    }
+
+    fun toggleFavoriteSong(item: MediaItem?, metadata: androidx.media3.common.MediaMetadata? = null) {
+        val l = item?.localConfiguration?.uri?.let { MediaUri.parse(it) } ?: return notify("Only songs on a server can be favourites")
+        viewModelScope.launch {
+            val dao = mp.db.favoriteSongs()
+            if (favoriteSongs.value.any { it.location == l }) {
+                dao.remove(l.serverId, l.share, l.path)
+            } else {
+                val md = metadata ?: item.mediaMetadata
+                dao.save(
+                    dev.xyzlab.mountpoint.data.FavoriteSong(
+                        l.serverId, l.share, l.path,
+                        title = md.label().ifEmpty { Queue.title(l.name) },
+                        artist = md.artist?.toString() ?: "",
+                        album = item.mediaMetadata.albumTitle?.toString() ?: l.parent()?.name ?: "",
+                        art = item.mediaMetadata.artworkUri?.toString() ?: "",
+                    ),
+                )
+            }
+        }
+    }
+
+    fun favoritePicks(picks: List<Pick>) {
+        viewModelScope.launch {
+            val items = runCatching { songs(picks.filter { it.file.kind == FileKind.Audio }) }.getOrDefault(emptyList())
+            items.forEach { item ->
+                val l = item.localConfiguration?.uri?.let { MediaUri.parse(it) } ?: return@forEach
+                mp.db.favoriteSongs().save(
+                    dev.xyzlab.mountpoint.data.FavoriteSong(l.serverId, l.share, l.path, item.mediaMetadata.label(), album = item.mediaMetadata.albumTitle?.toString() ?: "", art = item.mediaMetadata.artworkUri?.toString() ?: ""),
+                )
+            }
+            if (items.isNotEmpty()) notify(if (items.size == 1) "Added to favourite songs" else "Added ${items.size} favourite songs")
+        }
+    }
+
+    fun favoriteItems(list: List<dev.xyzlab.mountpoint.data.FavoriteSong>): List<MediaItem> = list.map { f ->
+        val uri = MediaUri.of(f.location)
+        MediaItem.Builder()
+            .setMediaId(uri.toString())
+            .setUri(uri)
+            .setMediaMetadata(
+                androidx.media3.common.MediaMetadata.Builder()
+                    .setDisplayTitle(f.title)
+                    .setArtist(f.artist.ifEmpty { null })
+                    .setAlbumTitle(f.album)
+                    .setArtworkUri(f.art.ifEmpty { null }?.toUri())
+                    .setIsPlayable(true)
+                    .setIsBrowsable(false)
+                    .setMediaType(androidx.media3.common.MediaMetadata.MEDIA_TYPE_MUSIC)
+                    .build(),
+            )
+            .build()
+    }
+
+    fun removeFavoriteSong(f: dev.xyzlab.mountpoint.data.FavoriteSong) {
+        viewModelScope.launch { mp.db.favoriteSongs().remove(f.serverId, f.share, f.path) }
+    }
+
     fun forgetPlaylist(ref: PlaylistRef) {
         viewModelScope.launch { mp.db.playlists().remove(ref.serverId, ref.share, ref.path) }
     }
@@ -362,6 +426,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             mp.secrets.remove(id)
             mp.db.favorites().removeServer(id)
             mp.db.playlists().removeServer(id)
+            mp.db.favoriteSongs().removeServer(id)
             mp.db.recents().removeServer(id)
             mp.db.servers().delete(id)
             MountpointProvider.notifyRoots(getApplication())

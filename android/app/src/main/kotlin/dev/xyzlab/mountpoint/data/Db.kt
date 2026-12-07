@@ -46,6 +46,20 @@ data class PlaylistRef(
     val location get() = Location(serverId, share, path)
 }
 
+@Entity(tableName = "favorite_songs", primaryKeys = ["serverId", "share", "path"], indices = [Index("serverId")])
+data class FavoriteSong(
+    val serverId: String,
+    val share: String,
+    val path: String,
+    val title: String,
+    val artist: String = "",
+    val album: String = "",
+    val art: String = "",
+    val addedAt: Long = System.currentTimeMillis(),
+) {
+    val location get() = Location(serverId, share, path)
+}
+
 @Entity(tableName = "favorites", indices = [Index("serverId")])
 data class Favorite(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -95,6 +109,21 @@ interface PlaylistDao {
     suspend fun remove(serverId: String, share: String, path: String)
 
     @Query("DELETE FROM playlists WHERE serverId = :serverId")
+    suspend fun removeServer(serverId: String)
+}
+
+@Dao
+interface FavoriteSongDao {
+    @Query("SELECT * FROM favorite_songs ORDER BY addedAt DESC")
+    fun all(): Flow<List<FavoriteSong>>
+
+    @Upsert
+    suspend fun save(song: FavoriteSong)
+
+    @Query("DELETE FROM favorite_songs WHERE serverId = :serverId AND share = :share AND path = :path")
+    suspend fun remove(serverId: String, share: String, path: String)
+
+    @Query("DELETE FROM favorite_songs WHERE serverId = :serverId")
     suspend fun removeServer(serverId: String)
 }
 
@@ -213,14 +242,15 @@ interface TransferDao {
 }
 
 @Database(
-    entities = [Server::class, Favorite::class, Recent::class, OfflineFile::class, TransferRecord::class, PlaybackPosition::class, PlaylistRef::class],
-    version = 6,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
+    entities = [Server::class, Favorite::class, Recent::class, OfflineFile::class, TransferRecord::class, PlaybackPosition::class, PlaylistRef::class, FavoriteSong::class],
+    version = 7,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun servers(): ServerDao
     abstract fun favorites(): FavoriteDao
     abstract fun playlists(): PlaylistDao
+    abstract fun favoriteSongs(): FavoriteSongDao
     abstract fun recents(): RecentDao
     abstract fun offline(): OfflineDao
     abstract fun transfers(): TransferDao

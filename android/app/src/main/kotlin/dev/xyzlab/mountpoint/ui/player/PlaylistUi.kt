@@ -335,3 +335,65 @@ fun PlaylistScreen(vm: AppViewModel, start: Location, onBack: () -> Unit, onOpen
         )
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FavoriteSongsScreen(vm: AppViewModel, onBack: () -> Unit, onOpenPlayer: () -> Unit, onSave: () -> Unit) {
+    val songs by vm.favoriteSongs.collectAsState()
+    val servers by vm.servers.collectAsState()
+    val shown = songs.filter { s -> servers.any { it.id == s.serverId } }
+    fun play(start: Int, shuffle: Boolean) {
+        val items = vm.favoriteItems(shown)
+        if (items.isEmpty()) return
+        vm.music.play(items, if (shuffle) items.indices.random() else start)
+        vm.music.connect { it.shuffleModeEnabled = shuffle }
+        onOpenPlayer()
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = { IconButton(onClick = onBack) { Icon(MpIcons.Back, "Back") } },
+                title = {
+                    Column {
+                        Text("Favourite songs")
+                        Text("${shown.size} song${if (shown.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                },
+                actions = {
+                    if (shown.isNotEmpty()) TextButton(onClick = { vm.preparePlaylist(vm.favoriteItems(shown)); onSave() }) { Text("Save as playlist") }
+                },
+            )
+        },
+    ) { padding ->
+        if (shown.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                Empty(MpIcons.Heart, "No favourite songs yet", "Tap the heart in the player, or long-press songs and pick Add to favourite songs.")
+            }
+            return@Scaffold
+        }
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+            item(key = "header") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { play(0, false) }, Modifier.weight(1f)) { Icon(MpIcons.Play, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Play") }
+                    FilledTonalButton(onClick = { play(0, true) }, Modifier.weight(1f)) { Icon(MpIcons.Shuffle, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Shuffle") }
+                }
+            }
+            itemsIndexed(shown, key = { _, s -> s.serverId + s.share + s.path }) { i, s ->
+                Removable(enabled = true, onRemove = { vm.removeFavoriteSong(s) }) {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface)
+                            .clickable { play(i, false) }.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Tile(MpIcons.Music, MaterialTheme.colorScheme.primary, 36.dp, 18.dp)
+                        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                            Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(listOf(s.artist, s.album).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

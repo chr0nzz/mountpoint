@@ -70,12 +70,14 @@ fun BrowseScreen(
     onOpen: (Location) -> Unit,
     onOffline: () -> Unit,
     onPlaylist: (Location) -> Unit = {},
+    onFavoriteSongs: () -> Unit = {},
 ) {
     val servers by vm.servers.collectAsState()
     val status by vm.status.collectAsState()
     val favorites by vm.favorites.collectAsState()
     val offline by vm.offline.collectAsState()
     val playlists by vm.playlists.collectAsState()
+    val favoriteSongs by vm.favoriteSongs.collectAsState()
     var listMenu by remember { mutableStateOf<String?>(null) }
     val query = rememberTextFieldState()
     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -189,8 +191,24 @@ fun BrowseScreen(
                 }
             }
             val shownLists = playlists.filter { p -> servers.any { it.id == p.serverId } && (q.isEmpty() || p.name.contains(q, true)) }.take(8)
-            if (shownLists.isNotEmpty()) {
+            if (shownLists.isNotEmpty() || favoriteSongs.isNotEmpty()) {
                 item { SectionLabel("Playlists") }
+                if (favoriteSongs.isNotEmpty() && (q.isEmpty() || "favourite songs".contains(q, true))) item(key = "favorite-songs") {
+                    Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .combinedClickable(onClick = onFavoriteSongs)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Tile(MpIcons.HeartFilled, MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f)) {
+                            Text("Favourite songs", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text("${favoriteSongs.size} song${if (favoriteSongs.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
                 items(shownLists, key = { "pl:" + it.serverId + it.share + it.path }) { p ->
                     val key = p.serverId + p.share + p.path
                     Box {
