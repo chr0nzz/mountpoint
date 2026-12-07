@@ -21,7 +21,7 @@ final class LayoutUITests: XCTestCase {
         try XCTSkipIf(target.isEmpty, "Set MOUNTPOINT_SMB_TEST")
         let app = XCUIApplication()
         app.launchEnvironment["MOUNTPOINT_UITEST_SERVER"] = target
-        if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
+        XCUIDevice.shared.orientation = .portrait
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         shoot(app, "1-home")
@@ -40,7 +40,7 @@ final class LayoutUITests: XCTestCase {
             let play = app.buttons["Play"].firstMatch
             XCTAssertTrue(play.exists)
             play.tap()
-            XCTAssertTrue(app.buttons["Lyrics and Queue"].firstMatch.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["Full Player"].firstMatch.waitForExistence(timeout: 10))
         } else {
             XCTAssertTrue(app.buttons["Queue"].firstMatch.waitForExistence(timeout: 10))
         }

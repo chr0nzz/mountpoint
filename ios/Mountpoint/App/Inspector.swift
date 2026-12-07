@@ -189,12 +189,14 @@ struct NowPlayingPanel: View {
             .foregroundStyle(.primary)
             HStack {
                 Button("Play On", systemImage: model.playOn.isRemote ? "airplay.audio.circle.fill" : "airplay.audio") { playOnOpen = true }
-                Spacer()
-                Button("Lyrics and Queue", systemImage: "list.bullet") { model.showMusic = true }
+                Spacer(minLength: 8)
+                Button("Full Player", systemImage: "arrow.up.left.and.arrow.down.right") { model.showMusic = true }
             }
             .font(.subheadline)
+            .lineLimit(1)
             Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity)
         .padding(24)
         .sheet(isPresented: $playOnOpen) { PlayOnSheet(subtitle: [m.title, m.artist].filter { !$0.isEmpty }.joined(separator: " · ")) }
     }

@@ -484,11 +484,14 @@ struct MiniPlayer: View {
 struct Artwork: View {
     var image: UIImage?
     var body: some View {
-        ZStack {
-            LinearGradient(colors: [.indigo, .purple.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            if let image { Image(uiImage: image).resizable().scaledToFill() } else { Image(systemName: "music.note").font(.title).foregroundStyle(.white.opacity(0.8)) }
-        }
-        .clipped()
+        Color.clear
+            .overlay {
+                ZStack {
+                    LinearGradient(colors: [.indigo, .purple.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    if let image { Image(uiImage: image).resizable().scaledToFill() } else { Image(systemName: "music.note").font(.title).foregroundStyle(.white.opacity(0.8)) }
+                }
+            }
+            .clipped()
     }
 }
 
