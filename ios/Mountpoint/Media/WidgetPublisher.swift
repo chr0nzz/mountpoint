@@ -13,17 +13,27 @@ final class WidgetPublisher {
     private var lastPlaying = false
     private var artVersion = 0
     private var pending: Task<Void, Never>?
+    var isFavorite: () -> (on: Bool, possible: Bool) = { (false, false) }
 
     init(music: MusicPlayer, playOn: PlayOn) {
         self.music = music
         self.playOn = playOn
     }
 
+    func flush() {
+        pending?.cancel()
+        pending = nil
+        changed()
+        pending?.cancel()
+        pending = nil
+        write()
+    }
+
     func changed() {
         guard let music else { return }
         let output = playOn?.activeName ?? "iPhone"
         let art = music.artwork.map(ObjectIdentifier.init)
-        let sig = [music.current?.id ?? "", music.title, music.artist, music.album, String(music.playing), output, String(music.position), art.map { "\($0.hashValue)" } ?? "", String(music.duration.rounded()), music.upNext.map { $0.id }.joined(separator: ",")].joined(separator: "|")
+        let sig = [music.current?.id ?? "", music.title, music.artist, music.album, String(music.playing), output, String(music.position), art.map { "\($0.hashValue)" } ?? "", String(music.duration.rounded()), music.upNext.map { $0.id }.joined(separator: ","), String(isFavorite().on)].joined(separator: "|")
         let expected = lastPlaying ? lastPosition + Date.now.timeIntervalSince(lastAt) : lastPosition
         let jumped = abs(expected - music.elapsed) > 2.5
         guard sig != signature || jumped else { return }
@@ -66,6 +76,9 @@ final class WidgetPublisher {
             }
         }
         snap.upNext = music.upNext.map { WidgetQueueItem(id: $0.id, title: $0.title) }
+        let fav = isFavorite()
+        snap.favorite = fav.on
+        snap.canFavorite = fav.possible
         snap.accent = accent
         snap.artVersion = artVersion
         WidgetStore.write(snap)
