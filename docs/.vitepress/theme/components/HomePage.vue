@@ -16,7 +16,7 @@ const tiles = [
   { name: 'Playlists and favourites', text: 'Kept on the device, or M3U on the server', link: '/browse/music' },
   { name: 'Audiobooks', text: 'Chapters, speed and your place in every book', link: '/browse/audiobooks' },
   { name: 'Tablets and foldables', text: 'Sidebar, inspector, tabletop', link: '/devices/' },
-  { name: 'No tracking', text: 'No accounts, no analytics. Free and open source', link: '/reference/privacy' },
+  { name: 'No tracking', text: 'No accounts, no analytics. Free and open source', link: '/privacy' },
 ]
 
 function to(link: string) {
@@ -33,8 +33,8 @@ function to(link: string) {
           <h1>Your file servers.<br><span>In your pocket.</span></h1>
           <p class="lede">Mountpoint opens the SMB shares on your NAS, PC or Mac. Browse, play, save and share, at home or over your VPN.</p>
           <div class="btns">
-            <a class="btn main" :href="withBase('/start/install')">Get the app</a>
-            <a class="btn" :href="withBase('/start/add-server')">Add a server</a>
+            <a class="btn main" :href="withBase('/start/add-server')">Get started</a>
+            <a class="btn" :href="withBase('/start/screenshots')">Screenshots</a>
           </div>
         </div>
         <div class="phone"><img :src="withBase('/shots/android-browse.webp')" alt="Mountpoint on Android: servers, favourites and Continue listening"></div>

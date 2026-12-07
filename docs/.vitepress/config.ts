@@ -21,7 +21,6 @@ export default defineConfig({
       {
         text: 'Start',
         items: [
-          { text: 'Install', link: '/start/install' },
           { text: 'Add a server', link: '/start/add-server' },
           { text: 'Away from home', link: '/start/away' },
           { text: 'Screenshots', link: '/start/screenshots' },
@@ -42,12 +41,12 @@ export default defineConfig({
       { text: 'Widgets', items: [{ text: 'Widgets', link: '/widgets/' }] },
       { text: 'Devices', items: [{ text: 'iPad, iPhone Duo, tablets, foldables', link: '/devices/' }] },
       { text: 'Settings', items: [{ text: 'Settings', link: '/settings/' }] },
+      { text: 'Privacy', items: [{ text: 'Privacy policy', link: '/privacy' }] },
       {
         text: 'Reference',
         items: [
           { text: 'Formats', link: '/reference/formats' },
           { text: 'Servers that work', link: '/reference/servers' },
-          { text: 'Privacy', link: '/reference/privacy' },
           { text: 'Changelog', link: '/reference/changelog' },
         ],
       },

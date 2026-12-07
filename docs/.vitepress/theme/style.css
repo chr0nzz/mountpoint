@@ -155,6 +155,11 @@ body:has(.site-home) { background: var(--bg-0); }
 .dock-accents button { width: 18px; height: 18px; border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); }
 .dock-accents button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg-1), 0 0 0 4px var(--sw); }
 .dock-accents button:focus-visible { outline: 2px solid var(--tx-0); outline-offset: 3px; }
+.dock-mode { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: var(--tx-1); flex: none; }
+.dock-mode:hover { background: var(--ac-bg); color: var(--ac); }
+.dock-mode svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dock-mode .sun, .dark .dock-mode .moon { display: none; }
+.dark .dock-mode .sun { display: block; }
 .dock nav { display: flex; gap: 4px; }
 .dock nav a { padding: 8px 14px; border-radius: 999px; color: var(--tx-1); }
 .dock nav a:hover { background: var(--ac-bg); color: var(--ac); }
