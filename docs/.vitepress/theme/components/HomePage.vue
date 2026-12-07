@@ -1,20 +1,6 @@
 <script setup lang="ts">
 import { withBase } from 'vitepress'
 
-const servers = [
-  { name: 'Home NAS', addr: 'nas.local', used: 39, on: true },
-  { name: 'Media', addr: '192.168.1.40', used: 47, on: true },
-  { name: 'Office', addr: 'office-nas.tail3f2a.ts.net', used: 20, on: true },
-  { name: 'Backup', addr: 'Not reachable', used: 0, on: false },
-]
-
-const kinds = [
-  { kind: 'img', name: 'Photos', text: 'Swipe through the folder, save to your library' },
-  { kind: 'vid', name: 'Video', text: 'Subtitles, audio tracks, picture in picture' },
-  { kind: 'aud', name: 'Music', text: 'A folder plays as a queue, with lyrics' },
-  { kind: 'doc', name: 'Documents', text: 'Open in any app or save to Files' },
-]
-
 const outputs = [
   { name: 'This phone', how: '' },
   { name: 'Kitchen', how: 'Sonos', on: true },
@@ -24,13 +10,13 @@ const outputs = [
 
 const tiles = [
   { name: 'Any address', text: 'Local name, IP or Tailscale name', link: '/start/away' },
-  { name: 'Save and share', text: 'Photos, Files, Downloads, any app', link: '/start/install' },
-  { name: 'Copy between servers', text: 'Straight from one share to another', link: '/start/install' },
-  { name: 'Offline files', text: 'Keep what you need on the phone', link: '/start/install' },
-  { name: 'Light and dark', text: 'Eight accents, or your wallpaper on Android', link: '/start/install' },
-  { name: 'Passwords stay put', text: 'Keychain and Android Keystore, never synced', link: '/start/install' },
-  { name: 'No tracking', text: 'No accounts, no analytics', link: '/start/install' },
-  { name: 'Open source', text: 'Free, MIT', link: 'https://github.com/chr0nzz/mountpoint' },
+  { name: 'Save and share', text: 'Photos, Files, Downloads, any app', link: '/save/' },
+  { name: 'Copy between servers', text: 'Straight from one share to another', link: '/save/' },
+  { name: 'Offline files', text: 'Keep what you need on the device', link: '/browse/offline' },
+  { name: 'Playlists and favourites', text: 'Kept on the device, or M3U on the server', link: '/browse/music' },
+  { name: 'Audiobooks', text: 'Chapters, speed and your place in every book', link: '/browse/audiobooks' },
+  { name: 'Tablets and foldables', text: 'Sidebar, inspector, tabletop', link: '/devices/' },
+  { name: 'No tracking', text: 'No accounts, no analytics. Free and open source', link: '/reference/privacy' },
 ]
 
 function to(link: string) {
@@ -51,41 +37,20 @@ function to(link: string) {
             <a class="btn" :href="withBase('/start/add-server')">Add a server</a>
           </div>
         </div>
-        <div class="phone" aria-hidden="true">
-          <div class="phone-title">Browse</div>
-          <div class="phone-sec">Servers</div>
-          <div class="phone-card">
-            <div v-for="s in servers" :key="s.name" class="srv">
-              <span class="srv-ic" />
-              <span class="srv-t">
-                <b><i :class="{ off: !s.on }" />{{ s.name }}</b>
-                <small>{{ s.addr }}</small>
-                <span v-if="s.on" class="bar"><span :style="{ width: s.used + '%' }" /></span>
-              </span>
-            </div>
-          </div>
-          <div class="phone-sec">Favorites</div>
-          <div class="favs">
-            <span v-for="f in ['Photos', 'Movies', 'Music', 'Paperwork']" :key="f" class="fav">{{ f }}</span>
-          </div>
-          <div class="tabbar"><span class="on" /><span /><span /><span /></div>
-        </div>
+        <div class="phone"><img :src="withBase('/shots/android-browse.webp')" alt="Mountpoint on Android: servers, favourites and Continue listening"></div>
       </div>
     </section>
 
     <section class="band flip">
       <div class="split rev">
-        <div class="kinds" aria-hidden="true">
-          <div v-for="k in kinds" :key="k.kind" class="kind" :class="'k-' + k.kind">
-            <span class="kind-sw" />
-            <b>{{ k.name }}</b>
-            <span>{{ k.text }}</span>
-          </div>
+        <div class="pair">
+          <div class="phone"><img :src="withBase('/shots/iphone-photo.webp')" alt="The photo viewer on iPhone"></div>
+          <div class="phone"><img :src="withBase('/shots/android-lyrics.webp')" alt="The music player with lyrics on Android"></div>
         </div>
         <div class="hero">
           <div class="kicker">Players</div>
           <h2>Open anything.<br><span>Straight from the share.</span></h2>
-          <p class="lede">Photos, video and music stream from the server. Nothing has to be copied first.</p>
+          <p class="lede">Photos, video, music and audiobooks stream from the server. Lyrics, playlists and subtitles come along. Nothing has to be copied first.</p>
         </div>
       </div>
     </section>
@@ -104,6 +69,24 @@ function to(link: string) {
             <small v-if="o.how">{{ o.how }}</small>
             <span v-if="o.on" class="out-vol"><span /></span>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band flip">
+      <div class="split rev">
+        <div class="wall">
+          <img :src="withBase('/shots/widget-large.webp')" alt="The large widget">
+          <div class="wall-col">
+            <img :src="withBase('/shots/widget-wide.webp')" alt="The wide widget">
+            <img class="small" :src="withBase('/shots/widget-small.webp')" alt="The small widget">
+          </div>
+        </div>
+        <div class="hero">
+          <div class="kicker">Widgets</div>
+          <h2>Play, skip, love.<br><span>From the Home Screen.</span></h2>
+          <p class="lede">The widgets remember your last song, so music starts again without opening the app.</p>
+          <div class="btns"><a class="btn" :href="withBase('/widgets/')">See the widgets</a></div>
         </div>
       </div>
     </section>
