@@ -105,6 +105,26 @@ class PlaybackService : MediaSessionService() {
             .setCallback(resume)
             .build()
         scope.launch {
+            var timer: kotlinx.coroutines.Job? = null
+            app.sleep.state.collect { s ->
+                timer?.cancel()
+                val deadline = s?.deadline ?: return@collect
+                timer = launch {
+                    kotlinx.coroutines.delay((deadline - System.currentTimeMillis()).coerceAtLeast(0))
+                    session?.player?.pause()
+                    app.sleep.cancel()
+                }
+            }
+        }
+        wrapped.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && app.sleep.state.value?.endOfSong == true) {
+                    session?.player?.let { it.pause(); it.seekTo(0) }
+                    app.sleep.cancel()
+                }
+            }
+        })
+        scope.launch {
             while (true) {
                 kotlinx.coroutines.delay(15_000)
                 if (session?.player?.isPlaying == true) remember()

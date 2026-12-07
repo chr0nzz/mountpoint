@@ -75,6 +75,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val status: StateFlow<Map<String, Status>> = _status.asStateFlow()
 
     val music = Music(app, viewModelScope)
+    val sleep = mp.sleep.state
+    fun sleepFor(minutes: Int) { mp.sleep.minutes(minutes); notify("Music stops in $minutes minutes") }
+    fun sleepAtEnd() { mp.sleep.endOfSong(); notify("Music stops at the end of this song") }
+    fun sleepOff() { mp.sleep.cancel() }
     val playOn get() = mp.playOn
     val opening = MutableStateFlow<String?>(null)
     val playOnRequest = MutableStateFlow(false)

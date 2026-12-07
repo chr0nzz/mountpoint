@@ -32,6 +32,7 @@ data class NowPlaying(
     val error: String? = null,
     val remote: Boolean = false,
     val volume: Int = 0,
+    val speed: Float = 1f,
 ) {
     val active: Boolean get() = item != null
     val fraction: Float get() = if (durationMs <= 0) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
@@ -88,6 +89,7 @@ class Music(private val context: Context, private val scope: CoroutineScope) {
             repeat = p.repeatMode,
             error = p.playerError?.let { e -> if (e.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_REMOTE_ERROR) e.message ?: "Can't play on this speaker" else "Can't play this file" },
             remote = p.deviceInfo.playbackType == androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_REMOTE,
+            speed = p.playbackParameters.speed,
             volume = p.deviceInfo.maxVolume.takeIf { it > 0 }?.let { max -> p.deviceVolume * 100 / max } ?: 0,
         )
     }
@@ -125,6 +127,8 @@ class Music(private val context: Context, private val scope: CoroutineScope) {
         if (from < c.mediaItemCount) c.removeMediaItems(from, c.mediaItemCount)
         publish(c)
     }
+
+    fun speed(value: Float) = connect { it.setPlaybackSpeed(value); publish(it) }
 
     fun toggle() = connect { if (it.isPlaying) it.pause() else { if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.play() } }
     fun next() = connect { it.seekToNext() }

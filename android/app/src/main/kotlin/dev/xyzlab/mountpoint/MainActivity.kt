@@ -309,7 +309,7 @@ private fun Routes(vm: AppViewModel, nav: NavHostController, onFile: (Server, Lo
             }
         }
         composable<TransfersRoute> { TransfersScreen(vm) }
-        composable<MusicRoute> { MusicScreen(vm, onBack = { nav.popBackStack() }) }
+        composable<MusicRoute> { MusicScreen(vm, onBack = { nav.popBackStack() }, onOpenFolder = { loc -> nav.popBackStack(); nav.navigate(loc.route()) }) }
         composable<LocalPlaylistRoute> { e ->
             val r = e.toRoute<LocalPlaylistRoute>()
             dev.xyzlab.mountpoint.ui.player.LocalPlaylistScreen(vm, r.id, onBack = { nav.popBackStack() }, onOpenPlayer = { nav.navigate(MusicRoute) }, onExport = { nav.navigate(CopyRoute) })

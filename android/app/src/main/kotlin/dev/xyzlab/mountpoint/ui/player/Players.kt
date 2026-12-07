@@ -1,5 +1,8 @@
 package dev.xyzlab.mountpoint.ui.player
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -334,10 +337,18 @@ fun MiniPlayer(vm: AppViewModel, onOpen: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MusicScreen(vm: AppViewModel, onBack: () -> Unit) {
+fun MusicScreen(vm: AppViewModel, onBack: () -> Unit, onOpenFolder: (dev.xyzlab.mountpoint.data.Location) -> Unit = {}) {
+    val sleep by vm.sleep.collectAsState()
+    var menu by remember { mutableStateOf(false) }
     val state by vm.music.state.collectAsState()
     val queue by vm.music.queue.collectAsState()
     val lyrics by vm.lyrics.collectAsState()
+    val artColor = rememberArtColor(state.metadata.artworkData ?: state.metadata.artworkUri)
+    val surface = MaterialTheme.colorScheme.surface
+    val backdrop = androidx.compose.ui.graphics.Brush.verticalGradient(
+        0f to (artColor?.let { androidx.compose.ui.graphics.lerp(surface, it, 0.55f) } ?: surface),
+        0.75f to surface,
+    )
     var panel by remember { mutableStateOf(0) }
     var dragging by remember { mutableStateOf<Float?>(null) }
     var playOnOpen by remember { mutableStateOf(false) }
@@ -367,7 +378,36 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit) {
                     Text("Playing on ${outputs.firstOrNull { it.id == activeOutput }?.name ?: "speaker"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            IconButton(onClick = { vm.music.stop(); onBack() }) { Icon(MpIcons.Close, "Stop") }
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    if (sleep != null) Icon(MpIcons.Moon, "Sleep timer on", tint = MaterialTheme.colorScheme.primary) else Icon(MpIcons.More, "More")
+                }
+                DropdownMenu(menu, { menu = false }) {
+                    Text("Sleep timer", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    dev.xyzlab.mountpoint.media.SleepTimer.choices.forEach { m ->
+                        DropdownMenuItem(text = { Text("$m minutes") }, onClick = { vm.sleepFor(m); menu = false })
+                    }
+                    DropdownMenuItem(text = { Text("End of song") }, trailingIcon = { if (sleep?.endOfSong == true) Icon(MpIcons.Check, null) }, onClick = { vm.sleepAtEnd(); menu = false })
+                    if (sleep != null) DropdownMenuItem(text = { Text("Turn off timer") }, onClick = { vm.sleepOff(); menu = false })
+                    androidx.compose.material3.HorizontalDivider()
+                    Text("Speed", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    dev.xyzlab.mountpoint.media.SleepTimer.speeds.forEach { sp ->
+                        DropdownMenuItem(
+                            text = { Text(dev.xyzlab.mountpoint.media.SleepTimer.speedLabel(sp)) },
+                            trailingIcon = { if (kotlin.math.abs(state.speed - sp) < 0.01f) Icon(MpIcons.Check, null) },
+                            onClick = { vm.music.speed(sp); menu = false },
+                        )
+                    }
+                    androidx.compose.material3.HorizontalDivider()
+                    DropdownMenuItem(text = { Text("Stop playing") }, leadingIcon = { Icon(MpIcons.Close, null) }, onClick = { menu = false; vm.music.stop(); onBack() })
+                }
+            }
+        }
+        sleep?.let { s ->
+            Text(
+                if (s.endOfSong) "Stops at the end of this song" else "Stops in ${(((s.deadline ?: 0) - System.currentTimeMillis()) / 60_000 + 1).coerceAtLeast(1)} min",
+                Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+            )
         }
     }
     val media: @Composable (Modifier) -> Unit = { modifier ->
@@ -376,7 +416,9 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit) {
                 1 -> LyricsView(lyrics, state.positionMs) { vm.music.seek(it) }
                 2 -> QueuePanel(vm, queue, state.index)
                 else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                    Artwork(state.metadata.artworkData ?: state.metadata.artworkUri, Modifier.align(Alignment.CenterHorizontally).aspectRatio(1f), 32)
+                    SwipeArt(onNext = vm.music::next, onPrevious = vm.music::previous, modifier = Modifier.align(Alignment.CenterHorizontally).aspectRatio(1f)) {
+                        Artwork(state.metadata.artworkData ?: state.metadata.artworkUri, Modifier.fillMaxSize(), 32)
+                    }
                 }
             }
         }
@@ -387,7 +429,12 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit) {
                 Text(state.metadata.label(), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 FavoriteButton(vm, state.item, state.metadata)
             }
-            Text(listOfNotNull(state.metadata.artist?.toString(), state.metadata.albumTitle?.toString()).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val folder = state.item?.localConfiguration?.uri?.let { dev.xyzlab.mountpoint.media.MediaUri.parse(it) }?.parent()
+            Text(
+                listOfNotNull(state.metadata.artist?.toString(), state.metadata.albumTitle?.toString()).joinToString(" · "),
+                Modifier.clickable(enabled = folder != null) { folder?.let(onOpenFolder) },
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             Spacer(Modifier.height(8.dp))
             Slider(
@@ -418,11 +465,23 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit) {
                     }
                 }
             }
+            val upcoming = if (panel == 2) emptyList() else queue.withIndex().drop(state.index + 1).take(2)
+            if (upcoming.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                    Text("Up next", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    upcoming.forEach { (i, item) ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { vm.music.jump(i) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(item.mediaMetadata.label(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(item.mediaMetadata.artist?.toString() ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                    }
+                }
+            }
         }
     }
     val hinge = dev.xyzlab.mountpoint.ui.components.tabletopHinge()
     if (hinge != null && state.active) {
-        dev.xyzlab.mountpoint.ui.components.TabletopLayout(hinge, Modifier.background(MaterialTheme.colorScheme.surface), top = {
+        dev.xyzlab.mountpoint.ui.components.TabletopLayout(hinge, Modifier.background(backdrop), top = {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 header()
                 media(Modifier.weight(1f))
@@ -432,7 +491,7 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit) {
         }
         return
     }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(backdrop).statusBarsPadding().navigationBarsPadding()) {
         header()
         if (!state.active) {
             Empty(MpIcons.Music, "Nothing playing", "Open a song in a folder to play the folder.")
@@ -526,4 +585,28 @@ fun FavoriteButton(vm: AppViewModel, item: androidx.media3.common.MediaItem?, me
     IconButton(onClick = { vm.toggleFavoriteSong(item, metadata) }) {
         Icon(if (on) MpIcons.HeartFilled else MpIcons.Heart, if (on) "Remove from favourite songs" else "Add to favourite songs", tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+@Composable
+fun SwipeArt(onNext: () -> Unit, onPrevious: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val offset = remember { androidx.compose.animation.core.Animatable(0f) }
+    val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { 96.dp.toPx() }
+    Box(
+        modifier
+            .graphicsLayer { translationX = offset.value; alpha = 1f - (kotlin.math.abs(offset.value) / (threshold * 4)).coerceIn(0f, 0.5f) }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        val v = offset.value
+                        if (v <= -threshold) onNext() else if (v >= threshold) onPrevious()
+                        scope.launch { offset.animateTo(0f) }
+                    },
+                    onDragCancel = { scope.launch { offset.animateTo(0f) } },
+                ) { change, dx ->
+                    change.consume()
+                    scope.launch { offset.snapTo(offset.value + dx) }
+                }
+            },
+    ) { content() }
 }
