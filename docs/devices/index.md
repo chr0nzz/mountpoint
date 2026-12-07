@@ -4,8 +4,8 @@ description: Mountpoint uses the extra room on tablets and foldables.
 ---
 
 <div class="shots wide">
-  <img src="/shots/ipad-photo.webp" alt="iPad with the inspector">
-  <img src="/shots/fold-music.webp" alt="An unfolded foldable playing music">
+  <Shot name="ipad-photo" alt="iPad with the inspector" />
+  <Shot name="fold-music" alt="An unfolded foldable playing music" />
 </div>
 
 | Device | Layout |

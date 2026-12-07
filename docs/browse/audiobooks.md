@@ -4,8 +4,8 @@ description: Open an .m4b file and it plays as a book. Mountpoint keeps your pla
 ---
 
 <div class="shots">
-  <img src="/shots/android-book.webp" alt="An audiobook playing">
-  <img src="/shots/android-chapters.webp" alt="The chapter list">
+  <Shot name="android-book" alt="An audiobook playing" />
+  <Shot name="android-chapters" alt="The chapter list" />
 </div>
 
 | Feature | What it does |

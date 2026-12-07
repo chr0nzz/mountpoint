@@ -4,9 +4,9 @@ description: What's playing, on your Home Screen. Play, pause, skip and love a s
 ---
 
 <div class="widget-wall">
-  <img src="/shots/widget-small.webp" alt="The small widget">
-  <img src="/shots/widget-wide.webp" alt="The wide widget">
-  <img src="/shots/widget-large.webp" alt="The large widget with Up next">
+  <Shot name="widget-small" alt="The small widget" fixed />
+  <Shot name="widget-wide" alt="The wide widget" fixed />
+  <Shot name="widget-large" alt="The large widget with Up next" fixed />
 </div>
 
 | Size | Shows |

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { withBase } from 'vitepress'
+import Shot from './Shot.vue'
 
 const outputs = [
   { name: 'This phone', how: '' },
@@ -37,15 +38,15 @@ function to(link: string) {
             <a class="btn" :href="withBase('/start/screenshots')">Screenshots</a>
           </div>
         </div>
-        <div class="phone"><img :src="withBase('/shots/android-browse.webp')" alt="Mountpoint on Android: servers, favourites and Continue listening"></div>
+        <div class="phone"><Shot name="android-browse" alt="Mountpoint on Android: servers, favourites and Continue listening" /></div>
       </div>
     </section>
 
     <section class="band flip">
       <div class="split rev">
         <div class="pair">
-          <div class="phone"><img :src="withBase('/shots/iphone-photo.webp')" alt="The photo viewer on iPhone"></div>
-          <div class="phone"><img :src="withBase('/shots/android-lyrics.webp')" alt="The music player with lyrics on Android"></div>
+          <div class="phone"><Shot name="iphone-photo" alt="The photo viewer on iPhone" /></div>
+          <div class="phone"><Shot name="android-lyrics" alt="The music player with lyrics on Android" /></div>
         </div>
         <div class="hero">
           <div class="kicker">Players</div>
@@ -76,10 +77,10 @@ function to(link: string) {
     <section class="band flip">
       <div class="split rev">
         <div class="wall">
-          <img :src="withBase('/shots/widget-large.webp')" alt="The large widget">
+          <Shot name="widget-large" alt="The large widget" fixed />
           <div class="wall-col">
-            <img :src="withBase('/shots/widget-wide.webp')" alt="The wide widget">
-            <img class="small" :src="withBase('/shots/widget-small.webp')" alt="The small widget">
+            <Shot name="widget-wide" alt="The wide widget" fixed />
+            <Shot class="small" name="widget-small" alt="The small widget" fixed />
           </div>
         </div>
         <div class="hero">

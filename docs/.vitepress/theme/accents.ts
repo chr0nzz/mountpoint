@@ -1,3 +1,5 @@
+import { ref } from 'vue'
+
 export const ACCENTS = {
   "mint": {
     "bg": "#A5E1C2",
@@ -53,6 +55,8 @@ export type AccentName = keyof typeof ACCENTS
 
 export const DEFAULT_ACCENT: AccentName = 'mint'
 
+export const currentAccent = ref<AccentName>(DEFAULT_ACCENT)
+
 const TEMPLATE = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1024 1024\"><rect x=\"0\" y=\"0\" rx=\"230\" ry=\"230\" fill=\"{bg}\" /><rect x=\"494\" y=\"656\" width=\"36\" height=\"90\" fill=\"{glyph}\" /><rect x=\"355\" y=\"732\" width=\"314\" height=\"32\" rx=\"16\" ry=\"16\" fill=\"{glyph}\" /><circle cx=\"512\" cy=\"748\" r=\"42\" fill=\"{glyph}\" /><path d=\"M 314 234 H 426 C 444 234 456 244 468 258 L 484 276 C 494 287 506 292 522 292 H 710 C 742 292 768 318 768 350 V 610 C 768 642 742 668 710 668 H 314 C 282 668 256 642 256 610 V 292 C 256 260 282 234 314 234 Z\" fill=\"{glyph}\" /><path d=\"M 294 366 C 294 345 311 330 332 330 H 692 C 713 330 730 345 730 366 C 722 362 710 360 694 360 H 330 C 314 360 302 362 294 366 Z\" fill=\"#FFFFFF\" /><g fill=\"#FFFFFF\"><rect x=\"328\" y=\"489\" width=\"32\" height=\"38\" rx=\"16\" ry=\"16\" /><rect x=\"384\" y=\"472\" width=\"32\" height=\"72\" rx=\"16\" ry=\"16\" /><rect x=\"440\" y=\"435\" width=\"32\" height=\"146\" rx=\"16\" ry=\"16\" /><rect x=\"496\" y=\"462\" width=\"32\" height=\"92\" rx=\"16\" ry=\"16\" /><rect x=\"552\" y=\"435\" width=\"32\" height=\"146\" rx=\"16\" ry=\"16\" /><rect x=\"608\" y=\"462\" width=\"32\" height=\"92\" rx=\"16\" ry=\"16\" /><rect x=\"664\" y=\"489\" width=\"32\" height=\"38\" rx=\"16\" ry=\"16\" /></g></svg>"
 
 export function iconSvg(name: AccentName): string {
@@ -69,6 +73,7 @@ export function isAccent(value: unknown): value is AccentName {
 }
 
 export function applyAccent(name: AccentName) {
+  currentAccent.value = name
   document.documentElement.dataset.accent = name
   const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
   if (link) link.href = iconUrl(name)

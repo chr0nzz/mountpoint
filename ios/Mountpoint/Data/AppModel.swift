@@ -86,6 +86,7 @@ final class AppModel {
     static func live() -> AppModel {
         #if DEBUG
         if let target = ProcessInfo.processInfo.environment["MOUNTPOINT_UITEST_SERVER"] {
+            if let accent = ProcessInfo.processInfo.environment["MOUNTPOINT_UITEST_ACCENT"] { AppGroup.defaults.set(accent, forKey: Prefs.accent) }
             let db = try! AppDatabase.open(at: nil)
             let parts = target.split(separator: ":")
             let model = AppModel(db: db, secrets: KeychainStore(service: "dev.xyzlab.mountpoint.uitests"))

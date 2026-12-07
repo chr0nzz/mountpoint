@@ -4,8 +4,8 @@ description: Photos and videos play straight from the share. Nothing is copied f
 ---
 
 <div class="shots">
-  <img src="/shots/android-photos.webp" alt="Photos in a grid">
-  <img src="/shots/iphone-photo.webp" alt="The photo viewer">
+  <Shot name="android-photos" alt="Photos in a grid" />
+  <Shot name="iphone-photo" alt="The photo viewer" />
 </div>
 
 ## Photos

@@ -4,8 +4,8 @@ description: Copy files to your phone, hand them to another app, or move them be
 ---
 
 <div class="shots">
-  <img src="/shots/android-select.webp" alt="Two files selected">
-  <img src="/shots/android-actions.webp" alt="What you can do with them">
+  <Shot name="android-select" alt="Two files selected" />
+  <Shot name="android-actions" alt="What you can do with them" />
 </div>
 
 | Action | Android | iPhone and iPad |

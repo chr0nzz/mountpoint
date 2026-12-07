@@ -4,8 +4,8 @@ description: Open a server, pick a share and go. Folders open in place, files op
 ---
 
 <div class="shots">
-  <img src="/shots/android-folder.webp" alt="A folder on Android">
-  <img src="/shots/iphone-music.webp" alt="A folder on iPhone">
+  <Shot name="android-folder" alt="A folder on Android" />
+  <Shot name="iphone-music" alt="A folder on iPhone" />
 </div>
 
 | To | Do this |

@@ -4,9 +4,9 @@ description: Tap a song and the whole folder plays as a queue. Lyrics, playlists
 ---
 
 <div class="shots">
-  <img src="/shots/android-player.webp" alt="The player on Android">
-  <img src="/shots/android-lyrics.webp" alt="Lyrics on Android">
-  <img src="/shots/iphone-player.webp" alt="The player on iPhone">
+  <Shot name="android-player" alt="The player on Android" />
+  <Shot name="android-lyrics" alt="Lyrics on Android" />
+  <Shot name="iphone-player" alt="The player on iPhone" />
 </div>
 
 ## The player
@@ -25,7 +25,7 @@ The player background picks up the colours of the cover on Android, and blurs th
 ## Queue
 
 <div class="shots">
-  <img src="/shots/android-queue.webp" alt="The queue">
+  <Shot name="android-queue" alt="The queue" />
 </div>
 
 | To | Do this |
@@ -46,7 +46,7 @@ You can turn the lookup off in [Settings](/settings/).
 ## Playlists
 
 <div class="shots">
-  <img src="/shots/android-playlist.webp" alt="A playlist">
+  <Shot name="android-playlist" alt="A playlist" />
 </div>
 
 | Kind | Where it lives | Make one |

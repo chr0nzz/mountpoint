@@ -4,7 +4,7 @@ description: Theme, accent colour and a few file and music options.
 ---
 
 <div class="shots">
-  <img src="/shots/android-settings.webp" alt="Settings on Android">
+  <Shot name="android-settings" alt="Settings on Android" />
 </div>
 
 | Setting | Options |
