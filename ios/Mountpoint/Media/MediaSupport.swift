@@ -32,8 +32,16 @@ enum Lyrics {
                 if t >= 0 { out.append(LyricLine(time: t, text: words)) }
             }
         }
-        return out.sorted { $0.time < $1.time }
+        if !out.isEmpty { return out.sorted { $0.time < $1.time } }
+        var plain = text.components(separatedBy: .newlines)
+            .map { $0.hasPrefix("[--]") ? String($0.dropFirst(4)).trimmingCharacters(in: .whitespaces) : $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.range(of: #"^\[[a-zA-Z]+:.*\]$"#, options: .regularExpression) == nil }
+        while plain.first?.isEmpty == true { plain.removeFirst() }
+        while plain.last?.isEmpty == true { plain.removeLast() }
+        return plain.map { LyricLine(time: -1, text: $0) }
     }
+
+    static func synced(_ lines: [LyricLine]) -> Bool { lines.contains { $0.time >= 0 } }
 
     static func current(_ lines: [LyricLine], at time: TimeInterval) -> Int? {
         var lo = 0, hi = lines.count - 1

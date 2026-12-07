@@ -595,18 +595,19 @@ struct LyricsPanel: View {
 
     var body: some View {
         if lines.isEmpty {
-            ContentUnavailableView("No Lyrics", systemImage: "quote.bubble", description: Text("Put an .lrc file with the same name next to the song."))
+            ContentUnavailableView("No Lyrics", systemImage: "quote.bubble", description: Text("None found online, and there's no .lrc file next to the song."))
         } else {
-            let current = Lyrics.current(lines, at: time)
+            let synced = Lyrics.synced(lines)
+            let current = synced ? Lyrics.current(lines, at: time) : nil
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
                             Text(line.text.isEmpty ? "♪" : line.text)
                                 .font(i == current ? .title2.bold() : .title3.weight(.semibold))
-                                .opacity(i == current ? 1 : 0.4)
+                                .opacity(i == current || !synced ? 1 : 0.4)
                                 .id(i)
-                                .onTapGesture { seek(line.time) }
+                                .onTapGesture { if line.time >= 0 { seek(line.time) } }
                         }
                     }
                     .padding(28)

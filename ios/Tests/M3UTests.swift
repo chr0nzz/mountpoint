@@ -46,3 +46,15 @@ struct M3UTests {
         #expect(FileKind.of(name: "Mix.m3u", isDirectory: false) == .playlist)
     }
 }
+
+struct LyricsLookupTests {
+    @Test func picksSyncedLyricsCloseToTheSongLength() {
+        let hits = [LrcLib.Hit(duration: 300, syncedLyrics: "[00:01.00]wrong"), LrcLib.Hit(duration: 201, syncedLyrics: nil, plainLyrics: "a\nb"), LrcLib.Hit(duration: 199, syncedLyrics: "[00:02.00]right")]
+        #expect(LrcLib.pick(hits, seconds: 200) == "[00:02.00]right")
+        let plain = LrcLib.text(LrcLib.Hit(duration: 1, syncedLyrics: "", plainLyrics: "one\ntwo"))!
+        let lines = Lyrics.parse(plain)
+        #expect(lines.map(\.text) == ["one", "two"])
+        #expect(!Lyrics.synced(lines))
+        #expect(Lyrics.synced(Lyrics.parse("[00:01.00]hi")))
+    }
+}

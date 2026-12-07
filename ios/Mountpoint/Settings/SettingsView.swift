@@ -5,6 +5,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.accent, store: AppGroup.defaults) private var accent = Accent.default.rawValue
     @AppStorage(Prefs.fileColors, store: AppGroup.defaults) private var fileColors = true
     @AppStorage(Prefs.showHidden, store: AppGroup.defaults) private var showHidden = false
+    @AppStorage(LrcLib.enabledKey, store: AppGroup.defaults) private var lyricsOnline = true
     @AppStorage(Prefs.matchIcon, store: AppGroup.defaults) private var matchIcon = true
 
     var body: some View {
@@ -50,6 +51,13 @@ struct SettingsView: View {
                 }
                 Section("Files") {
                     Toggle("Show Hidden Files", isOn: $showHidden)
+                }
+                Section {
+                    Toggle("Find Lyrics Online", isOn: $lyricsOnline)
+                } header: {
+                    Text("Music")
+                } footer: {
+                    Text("For songs without an .lrc file. Sends the title, artist, album and length to LRCLIB.")
                 }
                 Section {
                     LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")

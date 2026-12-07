@@ -410,8 +410,14 @@ final class MusicPlayer {
 
     private func loadLyrics(_ track: Track) async {
         let lrc = track.location.with(path: (track.location.parent?.path).map { $0.isEmpty ? Lyrics.sidecar(track.file.name) : $0 + "/" + Lyrics.sidecar(track.file.name) } ?? Lyrics.sidecar(track.file.name))
-        guard let data = try? await self.data(track.server, lrc, limit: 512 * 1024), let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return }
-        if current?.id == track.id { lyrics = Lyrics.parse(text) }
+        if let data = try? await self.data(track.server, lrc, limit: 512 * 1024), let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) {
+            if current?.id == track.id { lyrics = Lyrics.parse(text) }
+            return
+        }
+        guard LrcLib.enabled, current?.id == track.id, !title.isEmpty, !artist.isEmpty else { return }
+        let seconds = duration > 0 ? Int(duration.rounded()) : 0
+        guard let text = await LrcLib.find(title: title, artist: artist, album: album.isEmpty ? nil : album, seconds: seconds), current?.id == track.id, lyrics.isEmpty else { return }
+        lyrics = Lyrics.parse(text)
     }
 
     private func loadArtwork() {
