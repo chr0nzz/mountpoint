@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
+import androidx.compose.foundation.background
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.layout.onSizeChanged
@@ -276,8 +277,8 @@ fun App(vm: AppViewModel) {
             }
             if (wide && !fullScreen) {
                 Spacer(Modifier.width(gap))
-                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                DetailPane(vm, Modifier.weight(1f), onCopy = { nav.navigate(CopyRoute) }, onOpen = openFile, onPlayer = { nav.navigate(MusicRoute) })
+                if (hinge == null) VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                DetailPane(vm, Modifier.weight(1f).then(if (hinge != null) Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow) else Modifier), onCopy = { nav.navigate(CopyRoute) }, onOpen = openFile, onPlayer = { nav.navigate(MusicRoute) })
             }
         }
     }
