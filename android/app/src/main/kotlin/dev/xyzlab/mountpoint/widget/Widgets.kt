@@ -280,7 +280,7 @@ class NowPlayingLarge : MountpointWidget() {
             if (state.upNext.isNotEmpty()) {
                 Label("Up next", GlanceTheme.colors.primary, 12.sp, medium = true, modifier = GlanceModifier.padding(top = 8.dp, bottom = 2.dp))
                 LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight()) {
-                    items(state.upNext, itemId = { it.id.hashCode().toLong() }) { n ->
+                    items(state.upNext.withIndex().toList(), itemId = { it.index.toLong() }) { (_, n) ->
                         Row(
                             GlanceModifier.fillMaxWidth().cornerRadius(12.dp)
                                 .clickable(actionRunCallback<MediaCommand>(actionParametersOf(MediaCommand.KEY to MediaCommand.JUMP, MediaCommand.ITEM to n.id)))
