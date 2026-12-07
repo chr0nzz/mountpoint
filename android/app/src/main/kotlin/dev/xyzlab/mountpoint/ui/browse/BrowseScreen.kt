@@ -71,6 +71,7 @@ fun BrowseScreen(
     onOffline: () -> Unit,
     onPlaylist: (Location) -> Unit = {},
     onFavoriteSongs: () -> Unit = {},
+    onLocalPlaylist: (String) -> Unit = {},
 ) {
     val servers by vm.servers.collectAsState()
     val status by vm.status.collectAsState()
@@ -78,6 +79,7 @@ fun BrowseScreen(
     val offline by vm.offline.collectAsState()
     val playlists by vm.playlists.collectAsState()
     val favoriteSongs by vm.favoriteSongs.collectAsState()
+    val localPlaylists by vm.localPlaylists.collectAsState()
     var listMenu by remember { mutableStateOf<String?>(null) }
     val query = rememberTextFieldState()
     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -191,7 +193,8 @@ fun BrowseScreen(
                 }
             }
             val shownLists = playlists.filter { p -> servers.any { it.id == p.serverId } && (q.isEmpty() || p.name.contains(q, true)) }.take(8)
-            if (shownLists.isNotEmpty() || favoriteSongs.isNotEmpty()) {
+            val shownLocal = localPlaylists.filter { q.isEmpty() || it.name.contains(q, true) }
+            if (shownLists.isNotEmpty() || favoriteSongs.isNotEmpty() || shownLocal.isNotEmpty()) {
                 item { SectionLabel("Playlists") }
                 if (favoriteSongs.isNotEmpty() && (q.isEmpty() || "favourite songs".contains(q, true))) item(key = "favorite-songs") {
                     Row(
@@ -206,6 +209,22 @@ fun BrowseScreen(
                         Column(Modifier.weight(1f)) {
                             Text("Favourite songs", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                             Text("${favoriteSongs.size} song${if (favoriteSongs.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                items(shownLocal, key = { "lp:" + it.id }) { p ->
+                    Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .combinedClickable(onClick = { onLocalPlaylist(p.id) })
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Tile(MpIcons.Playlist, MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f)) {
+                            Text(p.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${p.count} song${if (p.count == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

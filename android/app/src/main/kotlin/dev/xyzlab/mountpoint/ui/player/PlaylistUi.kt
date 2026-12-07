@@ -52,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -107,7 +108,9 @@ private fun Removable(enabled: Boolean, onRemove: () -> Unit, content: @Composab
 }
 
 @Composable
-fun QueuePanel(vm: AppViewModel, queue: List<MediaItem>, current: Int, onSave: () -> Unit) {
+fun QueuePanel(vm: AppViewModel, queue: List<MediaItem>, current: Int) {
+    var naming by remember { mutableStateOf(false) }
+    if (naming) NamePlaylistDialog(queue.size, onDismiss = { naming = false }) { vm.createLocalPlaylist(it, queue); naming = false }
     var rows by remember(queue) { mutableStateOf(keyed(queue) { it.mediaId }) }
     var dragFrom by remember { mutableIntStateOf(-1) }
     val list = rememberLazyListState()
@@ -118,7 +121,7 @@ fun QueuePanel(vm: AppViewModel, queue: List<MediaItem>, current: Int, onSave: (
         item(key = "header") {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${queue.size} song${if (queue.size == 1) "" else "s"}", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = onSave) { Text("Save as playlist") }
+                TextButton(onClick = { naming = true }) { Text("Save as playlist") }
                 TextButton(onClick = vm.music::clearUpNext, enabled = current < queue.size - 1) { Text("Clear") }
             }
         }
@@ -151,20 +154,41 @@ fun QueuePanel(vm: AppViewModel, queue: List<MediaItem>, current: Int, onSave: (
     }
 }
 
+@Composable
+fun NamePlaylistDialog(count: Int, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue("Playlist", androidx.compose.ui.text.TextRange(0, 8))) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New playlist") },
+        text = {
+            OutlinedTextField(
+                name, { name = it }, androidx.compose.ui.Modifier.focusRequester(focus), singleLine = true,
+                supportingText = { Text("$count song${if (count == 1) "" else "s"}") },
+            )
+        },
+        confirmButton = { TextButton(enabled = name.text.isNotBlank(), onClick = { onSave(name.text) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddToPlaylistSheet(vm: AppViewModel, items: List<MediaItem>, onNew: () -> Unit, onDismiss: () -> Unit) {
-    val playlists by vm.playlists.collectAsState()
-    val first = items.firstNotNullOfOrNull { it.localConfiguration?.uri?.let { u -> MediaUri.parse(u) } }
-    val fitting = playlists.filter { first != null && it.serverId == first.serverId && it.share.equals(first.share, ignoreCase = true) }
+fun AddToPlaylistSheet(vm: AppViewModel, items: List<MediaItem>, onDismiss: () -> Unit) {
+    val playlists by vm.localPlaylists.collectAsState()
+    var naming by remember { mutableStateOf(false) }
+    if (naming) {
+        NamePlaylistDialog(items.size, onDismiss = { naming = false }) { name -> vm.createLocalPlaylist(name, items); naming = false; onDismiss() }
+        return
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(bottom = 24.dp)) {
             Text("Add ${if (items.size == 1) items[0].mediaMetadata.label() else "${items.size} songs"} to a playlist", Modifier.padding(horizontal = 24.dp, vertical = 4.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            SheetRow(MpIcons.Plus, "New playlist…", "Pick a folder on the server") { onNew(); onDismiss() }
-            fitting.forEach { p ->
-                SheetRow(MpIcons.Playlist, p.name, "${p.count} song${if (p.count == 1) "" else "s"} · ${p.location.crumbs.dropLast(1).joinToString(" › ")}") { vm.addToPlaylist(p, items); onDismiss() }
+            SheetRow(MpIcons.Plus, "New playlist…", null) { naming = true }
+            playlists.forEach { p ->
+                SheetRow(MpIcons.Playlist, p.name, "${p.count} song${if (p.count == 1) "" else "s"}") { vm.addToLocalPlaylist(p, items); onDismiss() }
             }
-            if (first == null) Text("Only songs on a server can go in a playlist.", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -338,7 +362,8 @@ fun PlaylistScreen(vm: AppViewModel, start: Location, onBack: () -> Unit, onOpen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FavoriteSongsScreen(vm: AppViewModel, onBack: () -> Unit, onOpenPlayer: () -> Unit, onSave: () -> Unit) {
+fun FavoriteSongsScreen(vm: AppViewModel, onBack: () -> Unit, onOpenPlayer: () -> Unit) {
+    var naming by remember { mutableStateOf(false) }
     val songs by vm.favoriteSongs.collectAsState()
     val servers by vm.servers.collectAsState()
     val shown = songs.filter { s -> servers.any { it.id == s.serverId } }
@@ -349,6 +374,7 @@ fun FavoriteSongsScreen(vm: AppViewModel, onBack: () -> Unit, onOpenPlayer: () -
         vm.music.connect { it.shuffleModeEnabled = shuffle }
         onOpenPlayer()
     }
+    if (naming) NamePlaylistDialog(shown.size, onDismiss = { naming = false }) { vm.createLocalPlaylist(it, vm.favoriteItems(shown)); naming = false }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -360,7 +386,7 @@ fun FavoriteSongsScreen(vm: AppViewModel, onBack: () -> Unit, onOpenPlayer: () -
                     }
                 },
                 actions = {
-                    if (shown.isNotEmpty()) TextButton(onClick = { vm.preparePlaylist(vm.favoriteItems(shown)); onSave() }) { Text("Save as playlist") }
+                    if (shown.isNotEmpty()) TextButton(onClick = { naming = true }) { Text("Save as playlist") }
                 },
             )
         },
@@ -395,5 +421,123 @@ fun FavoriteSongsScreen(vm: AppViewModel, onBack: () -> Unit, onOpenPlayer: () -
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LocalPlaylistScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onOpenPlayer: () -> Unit, onExport: () -> Unit) {
+    val playlists by vm.localPlaylists.collectAsState()
+    val playlist = playlists.firstOrNull { it.id == id }
+    var editing by remember { mutableStateOf(false) }
+    var rows by remember { mutableStateOf<List<Pair<String, dev.xyzlab.mountpoint.media.PlaylistItem>>>(emptyList()) }
+    var menu by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    BackHandler(editing) { editing = false }
+    if (playlist == null) {
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
+    val items = remember(playlist.items) { dev.xyzlab.mountpoint.media.LocalPlaylists.decode(playlist.items) }
+    fun play(start: Int, shuffle: Boolean) {
+        val media = vm.localMedia(items)
+        if (media.isEmpty()) return
+        vm.music.play(media, if (shuffle) media.indices.random() else start.coerceIn(0, media.size - 1))
+        vm.music.connect { it.shuffleModeEnabled = shuffle }
+        onOpenPlayer()
+    }
+    val list = rememberLazyListState()
+    val reorder = rememberReorderableLazyListState(list) { from, to ->
+        rows = rows.toMutableList().apply { add(to.index - 1, removeAt(from.index - 1)) }
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = { IconButton(onClick = { if (editing) editing = false else onBack() }) { Icon(if (editing) MpIcons.Close else MpIcons.Back, if (editing) "Cancel" else "Back") } },
+                title = {
+                    Column {
+                        Text(if (editing) "Edit playlist" else playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val n = if (editing) rows.size else items.size
+                        Text("$n song${if (n == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                },
+                actions = {
+                    if (editing) {
+                        TextButton(onClick = { vm.saveLocalPlaylist(playlist, rows.map { it.second }); editing = false }) { Text("Save") }
+                    } else {
+                        IconButton(onClick = { rows = keyed(items) { it.path }; editing = true }) { Icon(MpIcons.Edit, "Edit") }
+                        Box {
+                            IconButton(onClick = { menu = true }) { Icon(MpIcons.More, "More") }
+                            DropdownMenu(menu, { menu = false }) {
+                                DropdownMenuItem(text = { Text("Play next") }, leadingIcon = { Icon(MpIcons.PlayNext, null) }, onClick = { menu = false; vm.music.enqueue(vm.localMedia(items), true); vm.notify("Playing next: ${playlist.name}") })
+                                DropdownMenuItem(text = { Text("Add to queue") }, leadingIcon = { Icon(MpIcons.Queue, null) }, onClick = { menu = false; vm.music.enqueue(vm.localMedia(items), false); vm.notify("Added to queue: ${playlist.name}") })
+                                DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(MpIcons.Edit, null) }, onClick = { menu = false; renaming = true })
+                                DropdownMenuItem(text = { Text("Export to server…") }, leadingIcon = { Icon(MpIcons.Server, null) }, onClick = { menu = false; vm.preparePlaylist(vm.localMedia(items)); onExport() })
+                                DropdownMenuItem(text = { Text("Delete playlist") }, leadingIcon = { Icon(MpIcons.Trash, null) }, onClick = { menu = false; deleting = true })
+                            }
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        val shown = if (editing) rows else keyed(items) { it.path }
+        if (shown.isEmpty() && !editing) {
+            Box(Modifier.fillMaxSize().padding(padding)) { Empty(MpIcons.Playlist, "Empty playlist", "Long-press songs and pick Add to playlist.") }
+            return@Scaffold
+        }
+        LazyColumn(Modifier.fillMaxSize().padding(padding), state = list, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+            item(key = "header") {
+                if (!editing) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(onClick = { play(0, false) }, Modifier.weight(1f)) { Icon(MpIcons.Play, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Play") }
+                        FilledTonalButton(onClick = { play(0, true) }, Modifier.weight(1f)) { Icon(MpIcons.Shuffle, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Shuffle") }
+                    }
+                } else {
+                    Text("Drag to reorder, swipe left to remove.", Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            itemsIndexed(shown, key = { _, r -> r.first }) { i, (key, song) ->
+                ReorderableItem(reorder, key = key, enabled = editing) { dragging ->
+                    Removable(enabled = editing, onRemove = { rows = rows.filterNot { it.first == key } }) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                .background(if (dragging) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surface)
+                                .clickable(enabled = !editing) { play(i, false) }
+                                .padding(start = 8.dp, top = 4.dp, bottom = 4.dp, end = if (editing) 0.dp else 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Tile(MpIcons.Music, MaterialTheme.colorScheme.primary, 36.dp, 18.dp)
+                            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                                Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(listOf(song.artist, song.album).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (editing) Handle(this@ReorderableItem, onStart = {}, onStop = {})
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (renaming) {
+        var text by remember { mutableStateOf(playlist.name) }
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text("Rename playlist") },
+            text = { OutlinedTextField(text, { text = it }, singleLine = true) },
+            confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { vm.saveLocalPlaylist(playlist, items, text); renaming = false }) { Text("Rename") } },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
+        )
+    }
+    if (deleting) {
+        AlertDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text("Delete ${playlist.name}?") },
+            text = { Text("The songs stay on your server.") },
+            confirmButton = { TextButton(onClick = { deleting = false; vm.deleteLocalPlaylist(playlist) }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
+        )
     }
 }

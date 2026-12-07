@@ -251,6 +251,45 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { mp.db.favoriteSongs().remove(f.serverId, f.share, f.path) }
     }
 
+    val localPlaylists: StateFlow<List<dev.xyzlab.mountpoint.data.LocalPlaylist>> = mp.db.localPlaylists().all().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private fun toItems(items: List<MediaItem>): List<dev.xyzlab.mountpoint.media.PlaylistItem> = items.mapNotNull { m ->
+        val l = m.localConfiguration?.uri?.let { MediaUri.parse(it) }
+        dev.xyzlab.mountpoint.media.LocalPlaylists.item(m, l?.let { mp.playOn.tags.cached(it) })
+    }
+
+    fun createLocalPlaylist(name: String, items: List<MediaItem>) {
+        val clean = name.trim().ifEmpty { "Playlist" }
+        val list = toItems(items)
+        viewModelScope.launch {
+            mp.db.localPlaylists().save(dev.xyzlab.mountpoint.data.LocalPlaylist(UUID.randomUUID().toString(), clean, dev.xyzlab.mountpoint.media.LocalPlaylists.encode(list), list.size))
+            notify(if (list.size < items.size) "Saved $clean. ${items.size - list.size} songs kept on this phone were left out" else "Saved $clean")
+        }
+    }
+
+    fun addToLocalPlaylist(p: dev.xyzlab.mountpoint.data.LocalPlaylist, items: List<MediaItem>) {
+        val added = toItems(items)
+        if (added.isEmpty()) return notify("Only songs on a server can go in a playlist")
+        viewModelScope.launch {
+            val all = dev.xyzlab.mountpoint.media.LocalPlaylists.decode(p.items) + added
+            mp.db.localPlaylists().save(p.copy(items = dev.xyzlab.mountpoint.media.LocalPlaylists.encode(all), count = all.size, updatedAt = System.currentTimeMillis()))
+            notify(if (added.size == 1) "Added to ${p.name}" else "Added ${added.size} songs to ${p.name}")
+        }
+    }
+
+    fun saveLocalPlaylist(p: dev.xyzlab.mountpoint.data.LocalPlaylist, items: List<dev.xyzlab.mountpoint.media.PlaylistItem>, name: String = p.name) {
+        viewModelScope.launch {
+            mp.db.localPlaylists().save(p.copy(name = name.trim().ifEmpty { p.name }, items = dev.xyzlab.mountpoint.media.LocalPlaylists.encode(items), count = items.size, updatedAt = System.currentTimeMillis()))
+        }
+    }
+
+    fun deleteLocalPlaylist(p: dev.xyzlab.mountpoint.data.LocalPlaylist) {
+        viewModelScope.launch { mp.db.localPlaylists().delete(p.id) }
+    }
+
+    fun localMedia(items: List<dev.xyzlab.mountpoint.media.PlaylistItem>): List<MediaItem> =
+        items.filter { i -> servers.value.any { it.id == i.serverId } }.map { dev.xyzlab.mountpoint.media.LocalPlaylists.media(it) }
+
     fun forgetPlaylist(ref: PlaylistRef) {
         viewModelScope.launch { mp.db.playlists().remove(ref.serverId, ref.share, ref.path) }
     }

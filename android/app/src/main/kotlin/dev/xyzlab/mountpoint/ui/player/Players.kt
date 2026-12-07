@@ -334,7 +334,7 @@ fun MiniPlayer(vm: AppViewModel, onOpen: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MusicScreen(vm: AppViewModel, onBack: () -> Unit, onSavePlaylist: () -> Unit = {}) {
+fun MusicScreen(vm: AppViewModel, onBack: () -> Unit) {
     val state by vm.music.state.collectAsState()
     val queue by vm.music.queue.collectAsState()
     val lyrics by vm.lyrics.collectAsState()
@@ -374,7 +374,7 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit, onSavePlaylist: () -> Unit
         Box(modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
             when (panel) {
                 1 -> LyricsView(lyrics, state.positionMs) { vm.music.seek(it) }
-                2 -> QueuePanel(vm, queue, state.index) { vm.preparePlaylist(queue); onSavePlaylist() }
+                2 -> QueuePanel(vm, queue, state.index)
                 else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                     Artwork(state.metadata.artworkData ?: state.metadata.artworkUri, Modifier.align(Alignment.CenterHorizontally).aspectRatio(1f), 32)
                 }

@@ -85,6 +85,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object OfflineRoute
 @Serializable data object CopyRoute
 @Serializable data object FavoriteSongsRoute
+@Serializable data class LocalPlaylistRoute(val id: String)
 @Serializable data class PlaylistRoute(val serverId: String, val share: String, val path: String)
 @Serializable data object MusicRoute
 @Serializable data class PhotoRoute(val serverId: String, val share: String, val folder: String, val name: String)
@@ -298,6 +299,7 @@ private fun Routes(vm: AppViewModel, nav: NavHostController, onFile: (Server, Lo
                 onOffline = { nav.navigate(OfflineRoute) },
                 onPlaylist = { nav.navigate(PlaylistRoute(it.serverId, it.share, it.path)) },
                 onFavoriteSongs = { nav.navigate(FavoriteSongsRoute) },
+                onLocalPlaylist = { nav.navigate(LocalPlaylistRoute(it)) },
             )
         }
         composable<RecentRoute> {
@@ -307,9 +309,13 @@ private fun Routes(vm: AppViewModel, nav: NavHostController, onFile: (Server, Lo
             }
         }
         composable<TransfersRoute> { TransfersScreen(vm) }
-        composable<MusicRoute> { MusicScreen(vm, onBack = { nav.popBackStack() }, onSavePlaylist = { nav.navigate(CopyRoute) }) }
+        composable<MusicRoute> { MusicScreen(vm, onBack = { nav.popBackStack() }) }
+        composable<LocalPlaylistRoute> { e ->
+            val r = e.toRoute<LocalPlaylistRoute>()
+            dev.xyzlab.mountpoint.ui.player.LocalPlaylistScreen(vm, r.id, onBack = { nav.popBackStack() }, onOpenPlayer = { nav.navigate(MusicRoute) }, onExport = { nav.navigate(CopyRoute) })
+        }
         composable<FavoriteSongsRoute> {
-            dev.xyzlab.mountpoint.ui.player.FavoriteSongsScreen(vm, onBack = { nav.popBackStack() }, onOpenPlayer = { nav.navigate(MusicRoute) }, onSave = { nav.navigate(CopyRoute) })
+            dev.xyzlab.mountpoint.ui.player.FavoriteSongsScreen(vm, onBack = { nav.popBackStack() }, onOpenPlayer = { nav.navigate(MusicRoute) })
         }
         composable<PlaylistRoute> { e ->
             val r = e.toRoute<PlaylistRoute>()

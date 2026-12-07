@@ -302,7 +302,7 @@ fun FolderScreen(
     }
 
     addTo?.let { items ->
-        dev.xyzlab.mountpoint.ui.player.AddToPlaylistSheet(vm, items, onNew = { vm.preparePlaylist(items); onCopy() }, onDismiss = { addTo = null })
+        dev.xyzlab.mountpoint.ui.player.AddToPlaylistSheet(vm, items, onDismiss = { addTo = null })
     }
 
     sheet?.let { list ->
