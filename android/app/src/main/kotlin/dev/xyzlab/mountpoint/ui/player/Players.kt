@@ -344,7 +344,7 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit) {
     val playOn = vm.playOn
     val activeOutput by playOn.active.collectAsState()
     val outputs by playOn.outputs.collectAsState()
-    LaunchedEffect(state.item?.mediaId) { vm.loadLyrics(state.item?.mediaId) }
+    LaunchedEffect(state.item?.mediaId, state.metadata.title, state.metadata.artist, state.durationMs > 0) { vm.loadLyrics(state.item?.mediaId, state.metadata, state.durationMs) }
     LaunchedEffect(Unit) { vm.playOnRequest.collect { if (it) { playOnOpen = true; vm.playOnRequest.value = false } } }
     if (playOnOpen) {
         PlayOnSheet(
@@ -446,17 +446,18 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit) {
 @Composable
 private fun LyricsView(lines: List<LyricLine>, position: Long, onSeek: (Long) -> Unit) {
     if (lines.isEmpty()) {
-        Empty(MpIcons.Lyrics, "No lyrics", "Put an .lrc file with the same name next to the song.")
+        Empty(MpIcons.Lyrics, "No lyrics", "None found online, and there's no .lrc file next to the song.")
         return
     }
-    val current = Lyrics.current(lines, position)
+    val synced = Lyrics.synced(lines)
+    val current = if (synced) Lyrics.current(lines, position) else -1
     val list = rememberLazyListState()
     LaunchedEffect(current) { if (current >= 0) list.animateScrollToItem((current - 2).coerceAtLeast(0)) }
     LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         itemsIndexed(lines) { i, line ->
             Text(
                 line.text.ifEmpty { "♪" },
-                Modifier.fillMaxWidth().clickable { onSeek(line.timeMs) }.alpha(if (i == current) 1f else 0.45f),
+                Modifier.fillMaxWidth().clickable(enabled = line.timeMs >= 0) { onSeek(line.timeMs) }.alpha(if (i == current || !synced) 1f else 0.45f),
                 style = if (i == current) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
                 fontWeight = if (i == current) FontWeight.Bold else FontWeight.Medium,
                 textAlign = TextAlign.Start,

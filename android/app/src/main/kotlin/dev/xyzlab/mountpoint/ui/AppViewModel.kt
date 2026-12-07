@@ -300,35 +300,57 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         music.play(items, items.indexOfFirst { it.mediaId == target }.coerceAtLeast(0))
     }
 
-    fun loadLyrics(mediaId: String?) {
-        if (mediaId == lyricsFor) return
-        lyricsFor = mediaId
-        _lyrics.value = emptyList()
-        if (mediaId?.startsWith("file:") == true) {
+    private var lookedUp: String? = null
+
+    fun loadLyrics(mediaId: String?, metadata: androidx.media3.common.MediaMetadata, durationMs: Long) {
+        if (mediaId != lyricsFor) {
+            lyricsFor = mediaId
+            lookedUp = null
+            _lyrics.value = emptyList()
             viewModelScope.launch {
-                val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    runCatching {
-                        val song = java.io.File(mediaId.toUri().path ?: return@runCatching null)
-                        val lrc = java.io.File(song.parentFile, Lyrics.sidecarName(song.name))
-                        if (!lrc.canonicalPath.startsWith(mp.transfers.offlineRoot.canonicalPath + java.io.File.separator) || !lrc.exists() || lrc.length() > 512 * 1024) null else lrc.readText()
-                    }.getOrNull()
-                } ?: return@launch
-                if (lyricsFor == mediaId) _lyrics.value = Lyrics.parse(text)
+                val text = sidecar(mediaId)
+                if (lyricsFor == mediaId && text != null) _lyrics.value = Lyrics.parse(text)
+                lookup(mediaId, metadata, durationMs)
             }
             return
         }
-        val location = mediaId?.let { MediaUri.parse(it.toUri()) } ?: return
-        val server = server(location.serverId) ?: return
-        viewModelScope.launch {
-            val lrc = location.copy(path = (location.parent()?.path ?: "").let { p -> if (p.isEmpty()) Lyrics.sidecarName(location.name) else "$p/${Lyrics.sidecarName(location.name)}" })
-            val text = runCatching {
-                val info = mp.pool.stat(server, lrc) ?: return@runCatching null
-                if (info.size > 512 * 1024) return@runCatching null
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { mp.pool.read(server, lrc).use { String(it.readBytes()) } }
-            }.getOrNull() ?: return@launch
-            if (lyricsFor == mediaId) _lyrics.value = Lyrics.parse(text)
-        }
+        viewModelScope.launch { lookup(mediaId, metadata, durationMs) }
     }
+
+    private suspend fun lookup(mediaId: String?, metadata: androidx.media3.common.MediaMetadata, durationMs: Long) {
+        if (mediaId == null || _lyrics.value.isNotEmpty() || lookedUp == mediaId) return
+        val title = metadata.title?.toString()?.takeIf { it.isNotBlank() } ?: return
+        val artist = metadata.artist?.toString()?.takeIf { it.isNotBlank() } ?: return
+        if (durationMs <= 0) return
+        if (settings.value?.lyricsOnline == false) return
+        lookedUp = mediaId
+        val text = dev.xyzlab.mountpoint.media.LrcLib.find(
+            getApplication<Application>().cacheDir,
+            "$artist|$title|${durationMs / 1000}",
+            dev.xyzlab.mountpoint.media.LrcLib.Query(title, artist, metadata.albumTitle?.toString(), (durationMs / 1000).toInt()),
+        ) ?: return
+        if (lyricsFor == mediaId && _lyrics.value.isEmpty()) _lyrics.value = Lyrics.parse(text)
+    }
+
+    private suspend fun sidecar(mediaId: String?): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (mediaId == null) return@withContext null
+        if (mediaId.startsWith("file:")) {
+            return@withContext runCatching {
+                val song = java.io.File(mediaId.toUri().path ?: return@runCatching null)
+                val lrc = java.io.File(song.parentFile, Lyrics.sidecarName(song.name))
+                if (!lrc.canonicalPath.startsWith(mp.transfers.offlineRoot.canonicalPath + java.io.File.separator) || !lrc.exists() || lrc.length() > 512 * 1024) null else lrc.readText()
+            }.getOrNull()
+        }
+        val location = MediaUri.parse(mediaId.toUri()) ?: return@withContext null
+        val server = server(location.serverId) ?: return@withContext null
+        val lrc = location.copy(path = (location.parent()?.path ?: "").let { p -> if (p.isEmpty()) Lyrics.sidecarName(location.name) else "$p/${Lyrics.sidecarName(location.name)}" })
+        runCatching {
+            val info = mp.pool.stat(server, lrc) ?: return@runCatching null
+            if (info.size > 512 * 1024) return@runCatching null
+            mp.pool.read(server, lrc).use { String(it.readBytes()) }
+        }.getOrNull()
+    }
+
 
     val jobs = mp.transfers.jobs
     val history = mp.transfers.history.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())

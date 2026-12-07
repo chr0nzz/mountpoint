@@ -102,6 +102,10 @@ fun SettingsScreen(vm: AppViewModel) {
                 SwitchRow("Colour-coded file types", null, a.fileColors) { v -> vm.updateSettings { it.copy(appearance = it.appearance.copy(fileColors = v)) } }
                 SwitchRow("Show hidden files", null, s.showHidden) { v -> vm.updateSettings { it.copy(showHidden = v) } }
             }
+            SectionLabel("Music")
+            Card {
+                SwitchRow("Find lyrics online", "For songs without an .lrc file. Sends the title, artist, album and length to LRCLIB", s.lyricsOnline) { v -> vm.updateSettings { it.copy(lyricsOnline = v) } }
+            }
             SectionLabel("About")
             Card {
                 Column(Modifier.padding(16.dp)) {

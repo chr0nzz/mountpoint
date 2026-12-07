@@ -26,8 +26,15 @@ object Lyrics {
                 out += LyricLine((min * 60 + sec) * 1000 + ms + shift, words)
             }
         }
-        return out.filter { it.timeMs >= 0 }.sortedBy { it.timeMs }
+        val timed = out.filter { it.timeMs >= 0 }.sortedBy { it.timeMs }
+        if (timed.isNotEmpty()) return timed
+        return text.lines().map { it.removePrefix("[--]").trim() }
+            .filterNot { Regex("""^\[[a-zA-Z]+:.*]$""").matches(it) }
+            .dropWhile { it.isEmpty() }.dropLastWhile { it.isEmpty() }
+            .map { LyricLine(-1, it) }
     }
+
+    fun synced(lines: List<LyricLine>) = lines.any { it.timeMs >= 0 }
 
     fun current(lines: List<LyricLine>, positionMs: Long): Int {
         var lo = 0
