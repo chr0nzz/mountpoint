@@ -44,6 +44,7 @@ final class AppModel {
     private(set) var recents: [Recent] = []
     private(set) var playlists: [PlaylistRef] = []
     private(set) var favoriteSongs: [FavoriteSong] = []
+    private(set) var localPlaylists: [LocalPlaylist] = []
     private(set) var status: [String: Status] = [:]
     var search = SearchState()
 
@@ -63,6 +64,10 @@ final class AppModel {
         self.playOn = PlayOn()
         playOn.attach = { [weak music] in music?.attach($0) }
         let publisher = WidgetPublisher(music: music, playOn: playOn)
+        publisher.isFavorite = { [weak self] in
+            guard let self, let current = self.music.current else { return (false, false) }
+            return (self.isFavoriteSong(current), current.local == nil)
+        }
         widgets = publisher
         music.onChange = { [weak publisher, weak self] in
             publisher?.changed()
@@ -94,7 +99,12 @@ final class AppModel {
         observers.append(ValueObservation.tracking { try Favorite.order(Column("name").collating(.localizedCaseInsensitiveCompare)).fetchAll($0) }
             .start(in: db, scheduling: .immediate, onError: { _ in }) { [weak self] in self?.favorites = $0 })
         observers.append(ValueObservation.tracking { try FavoriteSong.order(Column("addedAt").desc).fetchAll($0) }
-            .start(in: db, scheduling: .immediate, onError: { _ in }) { [weak self] in self?.favoriteSongs = $0 })
+            .start(in: db, scheduling: .immediate, onError: { _ in }) { [weak self] in
+                self?.favoriteSongs = $0
+                self?.widgets?.changed()
+            })
+        observers.append(ValueObservation.tracking { try LocalPlaylist.order(Column("updatedAt").desc).fetchAll($0) }
+            .start(in: db, scheduling: .immediate, onError: { _ in }) { [weak self] in self?.localPlaylists = $0 })
         observers.append(ValueObservation.tracking { try PlaylistRef.order(Column("openedAt").desc).fetchAll($0) }
             .start(in: db, scheduling: .immediate, onError: { _ in }) { [weak self] in self?.playlists = $0 })
         observers.append(ValueObservation.tracking { try Recent.order(Column("openedAt").desc).limit(100).fetchAll($0) }
@@ -202,6 +212,7 @@ final class AppModel {
     }
 
     func handleWidget(_ command: WidgetCommand) async {
+        defer { widgets?.flush() }
         switch command {
         case .toggle:
             if !music.active { restoreQueue() }
@@ -211,6 +222,9 @@ final class AppModel {
         case .shuffle: music.toggleShuffle()
         case .cycleRepeat: music.cycleRepeat()
         case let .jump(id): music.jump(id: id)
+        case .favorite:
+            if !music.active { restoreQueue() }
+            toggleFavoriteSong(music.current)
         case let .output(id):
             if !playOn.outputs.contains(where: { $0.id == id }) {
                 playOn.watch()

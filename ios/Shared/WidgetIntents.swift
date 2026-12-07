@@ -5,6 +5,7 @@ enum WidgetCommand: Sendable {
     case toggle, next, previous, shuffle, cycleRepeat
     case output(String)
     case jump(String)
+    case favorite
 }
 
 @MainActor
@@ -62,6 +63,16 @@ struct RepeatIntent: AudioPlaybackIntent {
 
     func perform() async throws -> some IntentResult {
         await WidgetBridge.run(.cycleRepeat)
+        return .result()
+    }
+}
+
+struct ToggleFavoriteIntent: AudioPlaybackIntent {
+    static let title: LocalizedStringResource = "Favorite Song"
+    static let isDiscoverable = false
+
+    func perform() async throws -> some IntentResult {
+        await WidgetBridge.run(.favorite)
         return .result()
     }
 }

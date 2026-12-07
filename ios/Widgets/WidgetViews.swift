@@ -114,6 +114,24 @@ struct IconButton<I: AppIntent>: View {
     }
 }
 
+struct HeartButton: View {
+    var snap: NowPlayingSnapshot
+    var size: CGFloat = 16
+    var body: some View {
+        if snap.canFavorite {
+            Button(intent: ToggleFavoriteIntent()) {
+                Image(systemName: snap.favorite ? "heart.fill" : "heart")
+                    .font(.system(size: size, weight: .semibold))
+                    .foregroundStyle(snap.favorite ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .frame(width: size * 2.1, height: size * 2.1)
+                    .widgetAccentable(snap.favorite)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(snap.favorite ? "Remove from Favorite Songs" : "Add to Favorite Songs")
+        }
+    }
+}
+
 struct Where: View {
     var snap: NowPlayingSnapshot
     var body: some View {
@@ -202,6 +220,7 @@ struct MediumView: View {
                     PlayButton(snap: s, size: 38, fill: look.accent)
                     IconButton(intent: NextTrackIntent(), symbol: "forward.fill", label: "Next")
                     Spacer(minLength: 0)
+                    HeartButton(snap: s)
                     Link(destination: URL(string: "mountpoint://playon")!) {
                         Image(systemName: look.outputSymbol).font(.system(size: 16, weight: .semibold)).frame(width: 34, height: 34)
                     }
@@ -241,6 +260,8 @@ struct LargeView: View {
             .foregroundStyle(.secondary)
             .padding(.top, 3)
             HStack(spacing: 18) {
+                HeartButton(snap: s, size: 17)
+                Spacer(minLength: 0)
                 IconButton(intent: PreviousTrackIntent(), symbol: "backward.fill", label: "Previous", size: 18)
                 PlayButton(snap: s, size: 44, fill: look.accent)
                 IconButton(intent: NextTrackIntent(), symbol: "forward.fill", label: "Next", size: 18)

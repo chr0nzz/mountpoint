@@ -43,6 +43,8 @@ struct NowPlayingSnapshot: Codable, Hashable, Sendable {
     var outputKind = "phone"
     var outputs: [WidgetOutputInfo] = []
     var upNext: [WidgetQueueItem] = []
+    var favorite = false
+    var canFavorite = false
     var accent = Accent.default.rawValue
     var artVersion = 0
 
@@ -61,7 +63,8 @@ struct NowPlayingSnapshot: Codable, Hashable, Sendable {
             WidgetOutputInfo(id: "phone", name: "This iPhone", detail: "", kind: "phone", active: false),
             WidgetOutputInfo(id: "upnp:k", name: "Kitchen", detail: "Sonos", kind: "speaker", active: true),
         ],
-        upNext: ["Porch Light", "Slow Signal", "Last Train", "Northern Line", "Quiet Rooms", "Harbour Lights", "Late Bloom"].enumerated().map { WidgetQueueItem(id: "sample\($0.offset)", title: $0.element) }
+        upNext: ["Porch Light", "Slow Signal", "Last Train", "Northern Line", "Quiet Rooms", "Harbour Lights", "Late Bloom"].enumerated().map { WidgetQueueItem(id: "sample\($0.offset)", title: $0.element) },
+        favorite: true, canFavorite: true
     )
 }
 
