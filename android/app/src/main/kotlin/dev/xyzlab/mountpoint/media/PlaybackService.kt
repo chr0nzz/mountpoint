@@ -33,9 +33,44 @@ class PlaybackService : MediaSessionService() {
     private val scope = MainScope()
     private val app get() = application as MountpointApp
     private val widgets by lazy { WidgetSync(app, scope) }
+    private var saveJob: kotlinx.coroutines.Job? = null
     private val widgetListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             session?.player?.let { widgets.onPlayer(it) }
+            if (events.containsAny(
+                    Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_REPEAT_MODE_CHANGED, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+                )
+            ) remember()
+        }
+    }
+
+    private fun remember() {
+        val p = session?.player ?: return
+        val queue = QueueStore.snapshot(p)
+        saveJob?.cancel()
+        if (queue == null) {
+            QueueStore.save(app, null)
+            return
+        }
+        saveJob = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            kotlinx.coroutines.delay(300)
+            QueueStore.save(app, queue)
+        }
+    }
+
+    private val resume = object : MediaSession.Callback {
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
+        ): com.google.common.util.concurrent.ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val saved = QueueStore.load(app) ?: return com.google.common.util.concurrent.Futures.immediateFailedFuture(UnsupportedOperationException("Nothing to resume"))
+            mediaSession.player.repeatMode = saved.repeat
+            mediaSession.player.shuffleModeEnabled = saved.shuffle
+            return com.google.common.util.concurrent.Futures.immediateFuture(
+                MediaSession.MediaItemsWithStartPosition(QueueStore.items(saved), saved.index, saved.positionMs),
+            )
         }
     }
 
@@ -67,7 +102,14 @@ class PlaybackService : MediaSessionService() {
         session = MediaSession.Builder(this, wrapped)
             .setBitmapLoader(DataSourceBitmapLoader.Builder(this).setDataSourceFactory(factory).build())
             .apply { if (open != null) setSessionActivity(open) }
+            .setCallback(resume)
             .build()
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(15_000)
+                if (session?.player?.isPlaying == true) remember()
+            }
+        }
         scope.launch { app.playOn.upnp.collect { route(it) } }
         scope.launch { app.playOn.active.collect { session?.player?.let { widgets.onPlayer(it) } } }
         scope.launch { app.settings.settings.collect { session?.player?.let { widgets.onPlayer(it) } } }
@@ -119,7 +161,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
-        widgets.clear()
+        session?.player?.let { p -> QueueStore.snapshot(p)?.let { QueueStore.save(app, it) } }
+        widgets.paused()
         scope.cancel()
         upnp?.release()
         upnp = null

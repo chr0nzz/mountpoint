@@ -47,6 +47,14 @@ class MediaCommand : ActionCallback {
         withContext(Dispatchers.Main) {
             val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
             val controller = runCatching { MediaController.Builder(app, token).buildAsync().await() }.getOrNull()
+            if (controller != null && controller.mediaItemCount == 0 && command == TOGGLE) {
+                controller.play()
+                repeat(20) { if (controller.mediaItemCount == 0) kotlinx.coroutines.delay(100) }
+                if (controller.mediaItemCount > 0) {
+                    controller.release()
+                    return@withContext
+                }
+            }
             if (controller == null || controller.mediaItemCount == 0) {
                 controller?.release()
                 WidgetStore.write(app, WidgetState())

@@ -42,6 +42,10 @@ class WidgetSync(private val app: MountpointApp, private val scope: CoroutineSco
     private suspend fun push(player: Player) {
         val widgets = installed()
         val item = player.currentMediaItem
+        if (item == null && withContext(Dispatchers.IO) { dev.xyzlab.mountpoint.media.QueueStore.load(app) } != null) {
+            withContext(Dispatchers.IO) { paused() }
+            return
+        }
         val md = player.mediaMetadata
         val playOn = app.playOn
         val activeId = playOn.active.value
@@ -109,6 +113,15 @@ class WidgetSync(private val app: MountpointApp, private val scope: CoroutineSco
 
     companion object {
         const val UP_NEXT = 50
+    }
+
+    fun paused() {
+        val state = last ?: WidgetStore.read(app)
+        if (!state.hasMedia) return
+        val final = state.copy(playing = false, updatedAt = System.currentTimeMillis())
+        WidgetStore.write(app, final)
+        last = final
+        app.appScope.launch(Dispatchers.IO) { Widgets.refresh(app) }
     }
 
     fun clear() {
