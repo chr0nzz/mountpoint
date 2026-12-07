@@ -36,6 +36,7 @@ struct RecentsView: View {
                 }
             }
         }
+        .modifier(Inspecting())
     }
 }
 
@@ -92,5 +93,6 @@ struct SearchView: View {
                 }
             }
         }
+        .modifier(Inspecting())
     }
 }

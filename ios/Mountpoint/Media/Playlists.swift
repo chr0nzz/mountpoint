@@ -76,7 +76,7 @@ extension AppModel {
         guard !list.isEmpty else { notify("None of these songs were found"); return }
         let start = list.firstIndex { $0.song >= song } ?? 0
         music.play(tracks: list.map(\.track), start: start, shuffled: shuffled)
-        showMusic = true
+        if regularWidth { selection = nil } else { showMusic = true }
     }
 
     func enqueuePlaylist(_ doc: PlaylistDoc, next: Bool) {

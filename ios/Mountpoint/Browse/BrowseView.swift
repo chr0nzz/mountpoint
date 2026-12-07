@@ -81,7 +81,7 @@ struct BrowseView: View {
                         }
                     }
                 }
-                Section("On This iPhone") {
+                Section(Device.here) {
                     NavigationLink {
                         OfflineFilesView()
                     } label: {
@@ -122,6 +122,7 @@ struct BrowseView: View {
                 Text("Its password, favorites and recents are removed from this iPhone. Nothing changes on the server.")
             }
         }
+        .modifier(Inspecting())
     }
 
     private func open(_ s: Server) {

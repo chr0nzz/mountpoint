@@ -3,17 +3,46 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var size
+    @State private var tab = "browse"
 
     var body: some View {
         @Bindable var model = model
-        TabView {
-            Tab("Browse", systemImage: "folder") { BrowseView() }
-            Tab("Recents", systemImage: "clock") { RecentsView() }
-            Tab("Transfers", systemImage: "arrow.up.arrow.down") { TransfersView() }
-            Tab("Settings", systemImage: "gearshape") { SettingsView() }
-            Tab(role: .search) { SearchView() }
+        TabView(selection: $tab) {
+            Tab("Browse", systemImage: "folder", value: "browse") { BrowseView() }
+            Tab("Recents", systemImage: "clock", value: "recents") { RecentsView() }
+            Tab("Transfers", systemImage: "arrow.up.arrow.down", value: "transfers") { TransfersView() }
+            Tab("Settings", systemImage: "gearshape", value: "settings") { SettingsView() }
+            Tab(value: "search", role: .search) { SearchView() }
+            if size == .regular {
+                TabSection("Servers") {
+                    ForEach(model.servers) { s in
+                        Tab(s.name, systemImage: ServerIcon(stored: s.icon).symbol, value: "server:" + s.id) {
+                            PlaceStack(root: s.share.isEmpty ? .shares(s.id) : .folder(Location(serverId: s.id, share: s.share)))
+                        }
+                    }
+                }
+                .defaultVisibility(.hidden, for: .tabBar)
+                TabSection("Favorites") {
+                    ForEach(model.favorites) { f in
+                        Tab(f.name, systemImage: "folder", value: "favorite:" + f.location.serverId + "/" + f.location.share + "/" + f.location.path) {
+                            PlaceStack(root: .folder(f.location))
+                        }
+                    }
+                }
+                .defaultVisibility(.hidden, for: .tabBar)
+                TabSection(Device.here) {
+                    Tab("Offline Files", systemImage: "checkmark.circle", value: "offline") {
+                        NavigationStack { OfflineFilesView() }.modifier(Inspecting())
+                    }
+                }
+                .defaultVisibility(.hidden, for: .tabBar)
+            }
         }
+        .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
+        .onAppear { model.regularWidth = size == .regular }
+        .onChange(of: size) { model.regularWidth = size == .regular }
         .modifier(PlayerAccessory(active: model.music.active) { model.showMusic = true })
         .modifier(ExportHost())
         .fullScreenCover(item: $model.opened) { request in
@@ -92,6 +121,28 @@ struct PlayerAccessory: ViewModifier {
             content.tabViewBottomAccessory { MiniPlayer(open: open) }
         } else {
             content
+        }
+    }
+}
+
+struct PlaceStack: View {
+    var root: Route
+    @State private var path: [Route] = []
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            view(root)
+                .navigationDestination(for: Route.self) { view($0) }
+        }
+        .modifier(Inspecting())
+    }
+
+    @ViewBuilder
+    private func view(_ route: Route) -> some View {
+        switch route {
+        case let .shares(id): SharesView(serverId: id, path: $path)
+        case let .folder(loc): FolderView(location: loc, path: $path)
+        case let .playlist(loc): PlaylistView(location: loc)
         }
     }
 }

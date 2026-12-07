@@ -3,6 +3,7 @@ import SwiftUI
 
 struct FolderView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var size
     var location: Location
     @Binding var path: [Route]
 
@@ -46,6 +47,7 @@ struct FolderView: View {
             .onSubmit(of: .search) { if let server { model.startSearch(server, root: location, query: query) } }
             .onChange(of: query) { if query.isEmpty { model.clearSearch() } }
             .toolbar {
+                InspectorToggle()
                 if !selecting, server != nil {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu("Add", systemImage: "plus") {
@@ -191,6 +193,7 @@ struct FolderView: View {
                                         .clipped()
                                 }
                                 .buttonStyle(.plain)
+                                .onDrag { model.dragItem(server, location.with(path: f.path), f) }
                                 .overlay(alignment: .bottomTrailing) {
                                     if selecting {
                                         Image(systemName: picked.contains(f.path) ? "checkmark.circle.fill" : "circle")
@@ -216,6 +219,8 @@ struct FolderView: View {
                                 FileRow(file: f, subtitle: describe(f))
                             }
                         }
+                        .listRowBackground(model.selection?.location == location.with(path: f.path) ? Color.accentColor.opacity(0.18) : nil)
+                        .onDrag { model.server(location.serverId).map { model.dragItem($0, location.with(path: f.path), f) } ?? NSItemProvider() }
                         .contextMenu { actions(f) }
                     }
                 }
@@ -382,7 +387,12 @@ struct FolderView: View {
             path.append(.playlist(loc))
         } else if let server = model.server(loc.serverId) {
             let siblings = loc.parent == location ? ((try? result?.get()) ?? []) : [f]
-            model.open(server, loc, f, siblings: siblings)
+            if size == .regular {
+                model.selection = FileSelection(server: server, location: loc, file: f, siblings: siblings)
+                model.showInspector = true
+            } else {
+                model.open(server, loc, f, siblings: siblings)
+            }
         }
     }
 

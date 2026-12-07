@@ -34,6 +34,9 @@ final class AppModel {
     var quickLook: URL?
     var preparing: String?
     var notice: String?
+    var selection: FileSelection?
+    var showInspector = true
+    var regularWidth = false
     var showQueue = false
 
     private(set) var servers: [Server] = []
@@ -184,7 +187,7 @@ final class AppModel {
             opened = OpenRequest(server: server, location: location, file: file, siblings: siblings.isEmpty ? [file] : siblings)
         case .audio:
             music.play(folder: folder, files: siblings.isEmpty ? [file] : siblings, start: file, server: server)
-            showMusic = true
+            if regularWidth { selection = nil } else { showMusic = true }
         default:
             preview(server, location, file)
         }
