@@ -107,9 +107,17 @@ body:has(.site-home) { background: var(--bg-0); }
 .split.rev { grid-template-columns: minmax(0, 1fr) minmax(0, 480px); }
 .hero { display: grid; gap: 20px; }
 .hero h1, .hero h2 { font-weight: 700; line-height: 1.0; letter-spacing: -0.04em; color: var(--tx-0); margin: 0; }
-.hero h1 { font-size: clamp(46px, 5.4vw, 74px); }
+.hero h1 { font-size: clamp(40px, 4.4vw, 62px); }
 .hero h2 { font-size: clamp(38px, 4.2vw, 56px); }
 .hero h1 span, .hero h2 span { color: var(--tx-2); }
+.hero h1 .cycle { display: grid; color: var(--tx-0); }
+.cycle-line { grid-area: 1 / 1; color: var(--tx-0); opacity: 0; transform: translateY(0.35em); transition: opacity 0.5s ease, transform 0.5s ease; }
+.cycle-line.on { opacity: 1; transform: none; }
+.hero h1 .cycle .cycle-line { color: var(--ac); }
+.hero h1 .sub { display: block; }
+.perks { display: flex; flex-wrap: wrap; gap: 8px; }
+.perks span { padding: 7px 14px; border-radius: 999px; background: var(--ac-bg); color: var(--ac); font-size: 14px; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .cycle-line { transition: none; } }
 
 .phone { justify-self: center; width: 320px; border-radius: 44px; padding: 10px; background: #0b0c0f; box-shadow: 0 0 0 1.5px var(--bd-1), 0 50px 90px -40px rgba(0, 0, 0, 0.55); }
 .phone img { display: block; width: 100%; border-radius: 34px; }
