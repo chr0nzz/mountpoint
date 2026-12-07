@@ -113,6 +113,7 @@ class PlaybackService : MediaSessionService() {
         scope.launch { app.playOn.upnp.collect { route(it) } }
         scope.launch { app.playOn.active.collect { session?.player?.let { widgets.onPlayer(it) } } }
         scope.launch { app.settings.settings.collect { session?.player?.let { widgets.onPlayer(it) } } }
+        scope.launch { app.db.favoriteSongs().all().collect { session?.player?.let { widgets.onPlayer(it) } } }
         if (player.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE) handoff(player)
     }
 

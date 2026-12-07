@@ -134,6 +134,19 @@ fun PlainButton(res: Int, label: String, action: Action, size: Dp = 44.dp) {
 }
 
 @Composable
+fun Heart(state: WidgetState, size: Dp = 44.dp) {
+    if (state.song.isEmpty()) return
+    CircleIconButton(
+        ImageProvider(if (state.favorite) R.drawable.widget_heart_filled else R.drawable.widget_heart),
+        if (state.favorite) "Remove from favourite songs" else "Add to favourite songs",
+        actionRunCallback<FavoriteCommand>(),
+        GlanceModifier.size(size),
+        backgroundColor = null,
+        contentColor = if (state.favorite) GlanceTheme.colors.primary else GlanceTheme.colors.onSurfaceVariant,
+    )
+}
+
+@Composable
 fun Progress(state: WidgetState, modifier: GlanceModifier = GlanceModifier) {
     LinearProgressIndicator(
         progress = state.fraction,
@@ -236,11 +249,12 @@ class NowPlayingWide : MountpointWidget() {
                 Progress(state)
                 Spacer(GlanceModifier.height(6.dp))
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    PlainButton(R.drawable.widget_previous, "Previous", command(MediaCommand.PREVIOUS))
-                    PlayButton(state, 48.dp, square = true)
-                    PlainButton(R.drawable.widget_next, "Next", command(MediaCommand.NEXT))
+                    PlainButton(R.drawable.widget_previous, "Previous", command(MediaCommand.PREVIOUS), 32.dp)
+                    PlayButton(state, 44.dp, square = true)
+                    PlainButton(R.drawable.widget_next, "Next", command(MediaCommand.NEXT), 32.dp)
                     Spacer(GlanceModifier.defaultWeight())
-                    PlainButton(outputIcon(state.outputKind), "Play on", openApp(WidgetOpen.PLAY_ON))
+                    Heart(state, 32.dp)
+                    PlainButton(outputIcon(state.outputKind), "Play on", openApp(WidgetOpen.PLAY_ON), 32.dp)
                 }
             }
         }
@@ -270,12 +284,16 @@ class NowPlayingLarge : MountpointWidget() {
                     Label(clock(state.durationMs), GlanceTheme.colors.onSurfaceVariant, 11.sp)
                 }
             }
-            Row(GlanceModifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
+            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Heart(state, 48.dp)
+                Spacer(GlanceModifier.defaultWeight())
                 PlainButton(R.drawable.widget_previous, "Previous", command(MediaCommand.PREVIOUS), 52.dp)
-                Spacer(GlanceModifier.width(12.dp))
+                Spacer(GlanceModifier.width(8.dp))
                 PlayButton(state, 60.dp, square = true)
-                Spacer(GlanceModifier.width(12.dp))
+                Spacer(GlanceModifier.width(8.dp))
                 PlainButton(R.drawable.widget_next, "Next", command(MediaCommand.NEXT), 52.dp)
+                Spacer(GlanceModifier.defaultWeight())
+                PlainButton(outputIcon(state.outputKind), "Play on", openApp(WidgetOpen.PLAY_ON), 48.dp)
             }
             if (state.upNext.isNotEmpty()) {
                 Label("Up next", GlanceTheme.colors.primary, 12.sp, medium = true, modifier = GlanceModifier.padding(top = 8.dp, bottom = 2.dp))
@@ -295,21 +313,6 @@ class NowPlayingLarge : MountpointWidget() {
                 Spacer(GlanceModifier.height(8.dp))
             } else {
                 Spacer(GlanceModifier.defaultWeight())
-            }
-            Row(
-                GlanceModifier.fillMaxWidth().height(44.dp).cornerRadius(22.dp).background(GlanceTheme.colors.secondaryContainer)
-                    .clickable(openApp(WidgetOpen.PLAY_ON)).padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Image(
-                    ImageProvider(if (state.outputKind == "phone") R.drawable.widget_phone else outputIcon(state.outputKind)),
-                    null,
-                    GlanceModifier.size(18.dp),
-                    colorFilter = ColorFilter.tint(GlanceTheme.colors.onSecondaryContainer),
-                )
-                Spacer(GlanceModifier.width(10.dp))
-                Label(if (state.outputKind == "phone") "This phone" else state.output, GlanceTheme.colors.onSecondaryContainer, 14.sp, medium = true, modifier = GlanceModifier.defaultWeight())
-                Label("Play on", GlanceTheme.colors.onSecondaryContainer, 13.sp)
             }
         }
     }

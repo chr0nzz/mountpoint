@@ -3,6 +3,7 @@ package dev.xyzlab.mountpoint.widget
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import androidx.core.net.toUri
 import androidx.glance.GlanceId
 import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.action.ActionCallback
@@ -98,6 +99,20 @@ class MediaCommand : ActionCallback {
         const val PREVIOUS = "previous"
         const val SHUFFLE = "shuffle"
         const val REPEAT = "repeat"
+    }
+}
+
+class FavoriteCommand : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val app = context.applicationContext as MountpointApp
+        val state = WidgetStore.read(app)
+        val l = state.song.takeIf { it.isNotEmpty() }?.let { dev.xyzlab.mountpoint.media.MediaUri.parse(it.toUri()) } ?: return
+        val dao = app.db.favoriteSongs()
+        val on = dao.count(l.serverId, l.share, l.path) > 0
+        if (on) dao.remove(l.serverId, l.share, l.path)
+        else dao.save(dev.xyzlab.mountpoint.data.FavoriteSong(l.serverId, l.share, l.path, state.title, state.artist, state.album))
+        WidgetStore.write(app, state.copy(favorite = !on))
+        Widgets.refresh(app)
     }
 }
 

@@ -71,6 +71,8 @@ class WidgetSync(private val app: MountpointApp, private val scope: CoroutineSco
             },
             upNext = next,
             artVersion = last?.artVersion ?: 0,
+            song = item?.localConfiguration?.uri?.takeIf { dev.xyzlab.mountpoint.media.MediaUri.parse(it) != null }?.toString() ?: "",
+            favorite = item?.localConfiguration?.uri?.let { dev.xyzlab.mountpoint.media.MediaUri.parse(it) }?.let { l -> withContext(Dispatchers.IO) { app.db.favoriteSongs().count(l.serverId, l.share, l.path) > 0 } } ?: false,
         )
         val previous = last
         if (previous != null && same(previous, state)) return

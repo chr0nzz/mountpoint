@@ -33,6 +33,8 @@ data class WidgetState(
     val outputKind: String = "phone",
     val upNext: List<WidgetUpNext> = emptyList(),
     val artVersion: Long = 0,
+    val song: String = "",
+    val favorite: Boolean = false,
 ) {
     val fraction: Float get() = if (durationMs <= 0) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
 
