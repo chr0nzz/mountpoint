@@ -70,6 +70,35 @@ enum ServerIcon: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+struct LocalItem: Codable, Hashable, Sendable {
+    var serverId: String
+    var share: String
+    var path: String
+    var title: String
+    var artist = ""
+    var album = ""
+    var cover: String?
+    var size: Int64 = 0
+
+    var location: Location { Location(serverId: serverId, share: share, path: path) }
+}
+
+struct LocalPlaylist: Codable, Hashable, Identifiable, Sendable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "local_playlists"
+
+    var id: String
+    var name: String
+    var items: String
+    var count: Int
+    var updatedAt = Date.now
+
+    var songs: [LocalItem] { (try? JSONDecoder().decode([LocalItem].self, from: Data(items.utf8))) ?? [] }
+
+    static func encode(_ songs: [LocalItem]) -> String {
+        (try? JSONEncoder().encode(songs)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+    }
+}
+
 struct FavoriteSong: Codable, Hashable, Identifiable, Sendable, FetchableRecord, PersistableRecord {
     static let databaseTableName = "favorite_songs"
 

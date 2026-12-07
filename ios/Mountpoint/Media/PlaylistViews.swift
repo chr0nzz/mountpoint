@@ -148,32 +148,53 @@ struct PlaylistView: View {
     }
 }
 
+struct NewPlaylistPrompt: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Binding var tracks: [Track]?
+    @State private var name = "Playlist"
+
+    func body(content: Content) -> some View {
+        content.alert("New Playlist", isPresented: Binding(get: { tracks != nil }, set: { if !$0 { tracks = nil } })) {
+            TextField("Name", text: $name)
+            Button("Save") {
+                if let t = tracks { model.createLocalPlaylist(name, tracks: t) }
+                tracks = nil
+                name = "Playlist"
+            }
+            Button("Cancel", role: .cancel) { tracks = nil }
+        } message: {
+            Text("\(tracks?.count ?? 0) \((tracks?.count ?? 0) == 1 ? "song" : "songs")")
+        }
+    }
+}
+
+extension View {
+    func newPlaylistPrompt(_ tracks: Binding<[Track]?>) -> some View { modifier(NewPlaylistPrompt(tracks: tracks)) }
+}
+
 struct AddToPlaylistView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     var tracks: [Track]
-    @State private var creating = false
+    @State private var creating: [Track]?
 
     var body: some View {
-        let first = tracks.first { $0.local == nil }
-        let fitting = model.playlists.filter { p in first.map { p.serverId == $0.location.serverId && p.share.caseInsensitiveCompare($0.location.share) == .orderedSame } ?? false }
         NavigationStack {
             List {
                 Section {
-                    Button { creating = true } label: { Label("New Playlist…", systemImage: "plus") }
-                        .disabled(first == nil)
+                    Button { creating = tracks } label: { Label("New Playlist…", systemImage: "plus") }
                 }
-                if !fitting.isEmpty {
+                if !model.localPlaylists.isEmpty {
                     Section("Playlists") {
-                        ForEach(fitting) { p in
+                        ForEach(model.localPlaylists) { p in
                             Button {
-                                model.addToPlaylist(p, tracks: tracks)
+                                model.addToLocalPlaylist(p, tracks: tracks)
                                 dismiss()
                             } label: {
                                 Label {
                                     VStack(alignment: .leading) {
                                         Text(p.name).foregroundStyle(.primary)
-                                        Text("\(p.count) \(p.count == 1 ? "song" : "songs") · " + p.location.crumbs.dropLast().joined(separator: " › ")).font(.caption).foregroundStyle(.secondary)
+                                        Text("\(p.count) \(p.count == 1 ? "song" : "songs")").font(.caption).foregroundStyle(.secondary)
                                     }
                                 } icon: {
                                     Image(systemName: "music.note.list")
@@ -182,19 +203,122 @@ struct AddToPlaylistView: View {
                         }
                     }
                 }
-                if first == nil {
-                    Text("Only songs on a server can go in a playlist.").foregroundStyle(.secondary)
-                }
             }
             .navigationTitle(tracks.count == 1 ? "Add \(tracks[0].label)" : "Add \(tracks.count) Songs")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
-            .navigationDestination(isPresented: $creating) {
-                if let first, let server = model.server(first.location.serverId) {
-                    PlaylistFolderPicker(server: server, location: Location(serverId: first.location.serverId, share: first.location.share), tracks: tracks) { dismiss() }
+            .newPlaylistPrompt($creating)
+            .onChange(of: model.localPlaylists.count) { if creating == nil { dismiss() } }
+        }
+    }
+}
+
+struct LocalPlaylistView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    var id: String
+    @State private var editing = false
+    @State private var rows: [IdentifiedItem] = []
+    @State private var renaming = false
+    @State private var newName = ""
+    @State private var deleting = false
+    @State private var exporting: [Track]?
+
+    struct IdentifiedItem: Identifiable, Hashable {
+        let id = UUID()
+        var item: LocalItem
+    }
+
+    var body: some View {
+        let playlist = model.localPlaylists.first { $0.id == id }
+        let songs = playlist?.songs ?? []
+        Group {
+            if playlist == nil {
+                ContentUnavailableView("Playlist Deleted", systemImage: "music.note.list")
+            } else if songs.isEmpty && !editing {
+                ContentUnavailableView("Empty Playlist", systemImage: "music.note.list", description: Text("Touch and hold songs and choose Add to Playlist."))
+            } else {
+                List {
+                    if !editing {
+                        Section {
+                            HStack(spacing: 12) {
+                                Button { play(songs, from: 0, shuffled: false) } label: { Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity) }
+                                    .buttonStyle(.glassProminent)
+                                Button { play(songs, from: 0, shuffled: true) } label: { Label("Shuffle", systemImage: "shuffle").frame(maxWidth: .infinity) }
+                                    .buttonStyle(.glass)
+                            }
+                            .controlSize(.large)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets())
+                        }
+                    }
+                    Section {
+                        ForEach(editing ? rows : songs.map { IdentifiedItem(item: $0) }) { row in
+                            Button {
+                                if let i = songs.firstIndex(of: row.item) { play(songs, from: i, shuffled: false) }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    KindTile(kind: .audio, name: row.item.title)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(row.item.title).foregroundStyle(.primary).lineLimit(1)
+                                        Text([row.item.artist, row.item.album].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                }
+                            }
+                        }
+                        .onMove { rows.move(fromOffsets: $0, toOffset: $1) }
+                        .onDelete { rows.remove(atOffsets: $0) }
+                        .deleteDisabled(!editing)
+                        .moveDisabled(!editing)
+                    }
                 }
             }
         }
+        .navigationTitle(editing ? "Edit Playlist" : (playlist?.name ?? ""))
+        .navigationSubtitle("\((editing ? rows.count : songs.count)) \((editing ? rows.count : songs.count) == 1 ? "song" : "songs")")
+        .environment(\.editMode, .constant(editing ? .active : .inactive))
+        .toolbar {
+            if let playlist {
+                if editing {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editing = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") { model.saveLocalPlaylist(playlist, songs: rows.map(\.item)); editing = false }
+                    }
+                } else {
+                    ToolbarItem(placement: .topBarTrailing) { Button("Edit") { rows = songs.map { IdentifiedItem(item: $0) }; editing = true } }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu("More", systemImage: "ellipsis") {
+                            Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { model.music.enqueue(model.localTracks(songs), next: true); model.notify("Playing next: \(playlist.name)") }
+                            Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { model.music.enqueue(model.localTracks(songs), next: false); model.notify("Added to queue: \(playlist.name)") }
+                            Button("Rename", systemImage: "pencil") { newName = playlist.name; renaming = true }
+                            Button("Export to Server…", systemImage: "externaldrive") { exporting = model.localTracks(songs) }
+                            Button("Delete Playlist", systemImage: "trash", role: .destructive) { deleting = true }
+                        }
+                    }
+                }
+            }
+        }
+        .alert("Rename Playlist", isPresented: $renaming) {
+            TextField("Name", text: $newName)
+            Button("Rename") { if let playlist { model.saveLocalPlaylist(playlist, songs: songs, name: newName) } }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Delete \(playlist?.name ?? "")?", isPresented: $deleting) {
+            Button("Delete", role: .destructive) { if let playlist { model.deleteLocalPlaylist(playlist); dismiss() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The songs stay on your server.")
+        }
+        .sheet(item: Binding(get: { exporting.map { TrackBatch(tracks: $0) } }, set: { if $0 == nil { exporting = nil } })) { batch in
+            NewPlaylistView(tracks: batch.tracks)
+        }
+    }
+
+    private func play(_ songs: [LocalItem], from start: Int, shuffled: Bool) {
+        let tracks = model.localTracks(songs)
+        guard !tracks.isEmpty else { return }
+        model.music.play(tracks: tracks, start: min(start, tracks.count - 1), shuffled: shuffled)
+        if model.regularWidth { model.selection = nil } else { model.showMusic = true }
     }
 }
 
@@ -247,7 +371,7 @@ struct PlaylistFolderPicker: View {
             }
         }
         .navigationTitle(location.name)
-        .navigationSubtitle("New Playlist")
+        .navigationSubtitle("Export Playlist")
         .toolbar {
             ToolbarItem(placement: .bottomBar) {
                 Button("Save Here") { name = "Playlist"; naming = true }
@@ -393,9 +517,7 @@ struct FavoriteSongsView: View {
                 }
             }
         }
-        .sheet(item: Binding(get: { saving.map { TrackBatch(tracks: $0) } }, set: { if $0 == nil { saving = nil } })) { batch in
-            NewPlaylistView(tracks: batch.tracks)
-        }
+        .newPlaylistPrompt($saving)
     }
 
     private func play(_ songs: [FavoriteSong], from start: Int, shuffled: Bool) {

@@ -266,3 +266,49 @@ extension AppModel {
         _ = try? db.write { try FavoriteSong.deleteOne($0, key: ["serverId": f.serverId, "share": f.share, "path": f.path]) }
     }
 }
+
+extension AppModel {
+    private func localItems(_ tracks: [Track]) -> [LocalItem] {
+        tracks.filter { $0.local == nil }.map { t in
+            let current = music.current?.id == t.id && !music.title.isEmpty
+            return LocalItem(serverId: t.location.serverId, share: t.location.share, path: t.location.path, title: current ? music.title : t.label, artist: current ? music.artist : "", album: t.folderName, cover: t.cover?.path, size: t.file.size)
+        }
+    }
+
+    func createLocalPlaylist(_ name: String, tracks: [Track]) {
+        let clean = name.trimmingCharacters(in: .whitespaces).isEmpty ? "Playlist" : name.trimmingCharacters(in: .whitespaces)
+        let songs = localItems(tracks)
+        let p = LocalPlaylist(id: UUID().uuidString, name: clean, items: LocalPlaylist.encode(songs), count: songs.count)
+        _ = try? db.write { try p.save($0) }
+        notify(songs.count < tracks.count ? "Saved \(clean). Songs kept on this device were left out" : "Saved \(clean)")
+    }
+
+    func addToLocalPlaylist(_ p: LocalPlaylist, tracks: [Track]) {
+        let added = localItems(tracks)
+        guard !added.isEmpty else { notify("Only songs on a server can go in a playlist"); return }
+        saveLocalPlaylist(p, songs: p.songs + added)
+        notify(added.count == 1 ? "Added to \(p.name)" : "Added \(added.count) songs to \(p.name)")
+    }
+
+    func saveLocalPlaylist(_ p: LocalPlaylist, songs: [LocalItem], name: String? = nil) {
+        var copy = p
+        copy.items = LocalPlaylist.encode(songs)
+        copy.count = songs.count
+        copy.updatedAt = .now
+        if let name, !name.trimmingCharacters(in: .whitespaces).isEmpty { copy.name = name.trimmingCharacters(in: .whitespaces) }
+        _ = try? db.write { try copy.save($0) }
+    }
+
+    func deleteLocalPlaylist(_ p: LocalPlaylist) {
+        _ = try? db.write { try LocalPlaylist.deleteOne($0, key: p.id) }
+    }
+
+    func localTracks(_ songs: [LocalItem]) -> [Track] {
+        songs.compactMap { s in
+            guard let server = server(s.serverId) else { return nil }
+            let file = RemoteFile(name: (s.path as NSString).lastPathComponent, path: s.path, isDirectory: false, size: s.size, modified: .distantPast, hidden: false)
+            let cover = s.cover.map { RemoteFile(name: ($0 as NSString).lastPathComponent, path: $0, isDirectory: false, size: 0, modified: .distantPast, hidden: false) }
+            return Track(server: server, location: s.location, file: file, cover: cover, folderName: s.album, title: s.title)
+        }
+    }
+}

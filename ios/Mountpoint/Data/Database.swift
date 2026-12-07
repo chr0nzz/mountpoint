@@ -101,6 +101,15 @@ enum AppDatabase {
                 t.primaryKey(["serverId", "share", "path"])
             }
         }
+        m.registerMigration("v8") { db in
+            try db.create(table: "local_playlists") { t in
+                t.primaryKey("id", .text)
+                t.column("name", .text).notNull()
+                t.column("items", .text).notNull()
+                t.column("count", .integer).notNull()
+                t.column("updatedAt", .datetime).notNull()
+            }
+        }
         return m
     }
 

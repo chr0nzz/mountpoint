@@ -62,7 +62,7 @@ struct BrowseView: View {
                     }
                 }
                 let lists = model.playlists.filter { p in model.servers.contains { $0.id == p.serverId } }.prefix(8)
-                if !lists.isEmpty || !model.favoriteSongs.isEmpty {
+                if !lists.isEmpty || !model.favoriteSongs.isEmpty || !model.localPlaylists.isEmpty {
                     Section("Playlists") {
                         if !model.favoriteSongs.isEmpty {
                             NavigationLink {
@@ -75,6 +75,20 @@ struct BrowseView: View {
                                     }
                                 } icon: {
                                     Image(systemName: "heart.fill")
+                                }
+                            }
+                        }
+                        ForEach(model.localPlaylists) { p in
+                            NavigationLink {
+                                LocalPlaylistView(id: p.id)
+                            } label: {
+                                Label {
+                                    VStack(alignment: .leading) {
+                                        Text(p.name)
+                                        Text("\(p.count) \(p.count == 1 ? "song" : "songs")").font(.caption).foregroundStyle(.secondary)
+                                    }
+                                } icon: {
+                                    Image(systemName: "music.note.list")
                                 }
                             }
                         }

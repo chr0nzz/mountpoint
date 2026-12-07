@@ -578,9 +578,7 @@ struct MusicView: View {
         }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $playOnOpen) { PlayOnSheet(subtitle: [m.title, m.artist].filter { !$0.isEmpty }.joined(separator: " · ")) }
-        .sheet(item: Binding(get: { savingQueue.map { TrackBatch(tracks: $0) } }, set: { if $0 == nil { savingQueue = nil } })) { batch in
-            NewPlaylistView(tracks: batch.tracks).preferredColorScheme(nil)
-        }
+        .newPlaylistPrompt($savingQueue)
         .onAppear {
             if model.showPlayOn { model.showPlayOn = false; playOnOpen = true }
             if model.showQueue { model.showQueue = false; panel = 2 }
