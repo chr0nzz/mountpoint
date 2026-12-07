@@ -142,7 +142,7 @@ class LanServer(
         sc.launch {
             while (!s.isClosed) {
                 val client = runCatching { s.accept() }.getOrNull() ?: break
-                sc.launch { client.use { serve(it) } }
+                sc.launch { runCatching { client.use { serve(it) } } }
             }
         }
         return true
