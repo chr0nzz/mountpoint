@@ -48,7 +48,7 @@ jobs:
         run: |
           docker build -q -t mountpoint-samba .
           docker run --rm -d --name mountpoint-samba -p 127.0.0.1:4450:445 mountpoint-samba
-          for i in $(seq 1 30); do nc -z 127.0.0.1 4450 && exit 0; sleep 1; done
+          for _ in $(seq 1 30); do nc -z 127.0.0.1 4450 && exit 0; sleep 1; done
           exit 1
 
       - name: Test, lint and build
@@ -70,6 +70,7 @@ jobs:
     if: github.ref_type == 'tag'
     needs: check
     runs-on: ubuntu-latest
+    environment: production
     permissions:
       contents: write
     defaults:
@@ -130,6 +131,17 @@ jobs:
           cp app/build/outputs/mapping/release/mapping.txt out/
           cd out && sha256sum "mountpoint-$VERSION.apk" | tee checksums.txt
 
+      - name: Check the APK is signed with the upload key
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          EXPECTED: aeed58f8d727247372fb7f5038bbcf63b8166d013dbf62f7dc56fa6c88cfbb62
+        run: |
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$apksigner" verify --print-certs "out/mountpoint-$VERSION.apk" | grep -q "SHA-256 digest: $EXPECTED" || {
+            echo "::error::The APK is not signed with the upload key"
+            exit 1
+          }
+
       - name: Keep the Play bundle
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -142,5 +154,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "out/mountpoint-$VERSION.apk" out/checksums.txt \
-            --verify-tag --title "$GITHUB_REF_NAME" --notes-file "../release-notes/$GITHUB_REF_NAME.md"
+          notes="../release-notes/$GITHUB_REF_NAME.md"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "out/mountpoint-$VERSION.apk" out/checksums.txt --clobber
+          elif [ -f "$notes" ]; then
+            gh release create "$GITHUB_REF_NAME" "out/mountpoint-$VERSION.apk" out/checksums.txt \
+              --verify-tag --title "Android $VERSION" --notes-file "$notes"
+          else
+            gh release create "$GITHUB_REF_NAME" "out/mountpoint-$VERSION.apk" out/checksums.txt \
+              --verify-tag --title "Android $VERSION" --generate-notes
+          fi
