@@ -1,0 +1,23 @@
+{
+  "name": "mountpoint-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev --host",
+    "build": "vitepress build",
+    "preview": "vitepress preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2",
+    "vitepress": "1.6.4",
+    "vue": "3.5.47",
+    "wrangler": "4.171.1"
+  },
+  "overrides": {
+    "vite": "6.4.6",
+    "esbuild": "0.25.12",
+    "postcss": "8.5.34"
+  }
+}
