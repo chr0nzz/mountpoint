@@ -116,7 +116,27 @@ def pricing():
         "included": inc}), f"availability in {len(ids)} territories")
 
 
-def version(md, notes, shots, version_string):
+def attach(detail_id, path):
+    _, old = call("GET", f"/v1/appStoreReviewDetails/{detail_id}/appStoreReviewAttachments")
+    for o in old.get("data", []):
+        call("DELETE", f"/v1/appStoreReviewAttachments/{o['id']}")
+    data = open(path, "rb").read()
+    name = os.path.basename(path)
+    out = check(call("POST", "/v1/appStoreReviewAttachments", {"data": {"type": "appStoreReviewAttachments",
+                "attributes": {"fileName": name, "fileSize": len(data)},
+                "relationships": {"appStoreReviewDetail": {"data": {"type": "appStoreReviewDetails", "id": detail_id}}}}}), f"reserve {name}")
+    if "data" not in out:
+        return
+    aid = out["data"]["id"]
+    for op in out["data"]["attributes"]["uploadOperations"]:
+        chunk = data[op["offset"]:op["offset"] + op["length"]]
+        req = urllib.request.Request(op["url"], data=chunk, method=op["method"], headers={h["name"]: h["value"] for h in op["requestHeaders"]})
+        urllib.request.urlopen(req).read()
+    check(call("PATCH", f"/v1/appStoreReviewAttachments/{aid}", {"data": {"type": "appStoreReviewAttachments", "id": aid,
+          "attributes": {"uploaded": True, "sourceFileChecksum": hashlib.md5(data).hexdigest()}}}), f"attach {name}")
+
+
+def version(md, notes, shots, version_string, video):
     _, vers = call("GET", f"/v1/apps/{APP}/appStoreVersions?filter%5Bplatform%5D=IOS&limit=10")
     _, src = call("GET", f"/v1/apps/{CONTACT_SOURCE_APP}/betaAppReviewDetail")
     contact = {k: src["data"]["attributes"][k] for k in ("contactFirstName", "contactLastName", "contactPhone", "contactEmail")}
@@ -142,6 +162,10 @@ def version(md, notes, shots, version_string):
         else:
             check(call("POST", "/v1/appStoreReviewDetails", {"data": {"type": "appStoreReviewDetails", "attributes": attrs,
                   "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": v["id"]}}}}}), "review details")
+
+        detail = call("GET", f"/v1/appStoreVersions/{v['id']}/appStoreReviewDetail")[1].get("data")
+        if video and detail:
+            attach(detail["id"], video)
 
         if not shots:
             continue
@@ -177,9 +201,10 @@ def main():
     assert len(block(md, "Description")) <= 4000
     assert len(notes) <= 4000
     version_string = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--version=")), None)
+    video = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--video=")), None)
     app_info(md)
     pricing()
-    version(md, notes, "--no-shots" not in sys.argv, version_string)
+    version(md, notes, "--no-shots" not in sys.argv, version_string, video)
 
 
 if __name__ == "__main__":

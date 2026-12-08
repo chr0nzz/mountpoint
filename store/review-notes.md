@@ -1,3 +1,5 @@
+A screen recording is attached to this submission. It starts on a fresh install and shows adding a server, browsing, music with lyrics and the queue, Play On, an audiobook with chapters, a video with subtitles, photos, saving to Photos, Transfers and Settings. Mountpoint needs an SMB file server to show anything, so the recording uses a demo server with invented sample files.
+
 1. Purpose and audience
 Mountpoint is a free file browser and media player for SMB file shares, the standard file sharing protocol of Windows, macOS and home NAS devices such as Synology, QNAP, TrueNAS and Unraid. It is for people who keep their music, audiobooks, movies and photos on their own server at home and want to browse and play them on iPhone and iPad without uploading them to a cloud service.
 
