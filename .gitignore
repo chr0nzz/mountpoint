@@ -36,3 +36,4 @@ docs/.vitepress/cache/
 
 ios/Vendor/
 store/out/
+store/__pycache__/
