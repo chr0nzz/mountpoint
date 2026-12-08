@@ -159,8 +159,8 @@ jobs:
             gh release upload "$GITHUB_REF_NAME" "out/mountpoint-$VERSION.apk" out/checksums.txt --clobber
           elif [ -f "$notes" ]; then
             gh release create "$GITHUB_REF_NAME" "out/mountpoint-$VERSION.apk" out/checksums.txt \
-              --verify-tag --title "Android $VERSION" --notes-file "$notes"
+              --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$notes"
           else
             gh release create "$GITHUB_REF_NAME" "out/mountpoint-$VERSION.apk" out/checksums.txt \
-              --verify-tag --title "Android $VERSION" --generate-notes
+              --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
           fi
