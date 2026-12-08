@@ -74,7 +74,7 @@ First release.
 | Support URL | https://mountpoint.xyzlab.dev |
 | Marketing URL | https://mountpoint.xyzlab.dev |
 | Privacy policy URL | https://mountpoint.xyzlab.dev/privacy |
-| Copyright | 2026 chronzz |
+| Copyright | 2026 xyzlab |
 
 ### Promotional text
 
