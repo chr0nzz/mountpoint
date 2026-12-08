@@ -1,0 +1,16 @@
+html[data-accent="mint"] { --ac: #0D9488; --ac-hi: color-mix(in srgb, #0D9488 85%, #000); --ac-fg: #ffffff; }
+html.dark[data-accent="mint"] { --ac: #5EEAD4; --ac-hi: color-mix(in srgb, #5EEAD4 80%, #fff); --ac-fg: #1E5245; }
+html[data-accent="blue"] { --ac: #0A6CFF; --ac-hi: color-mix(in srgb, #0A6CFF 85%, #000); --ac-fg: #ffffff; }
+html.dark[data-accent="blue"] { --ac: #4DA3FF; --ac-hi: color-mix(in srgb, #4DA3FF 80%, #fff); --ac-fg: #1D4E8F; }
+html[data-accent="indigo"] { --ac: #4F46E5; --ac-hi: color-mix(in srgb, #4F46E5 85%, #000); --ac-fg: #ffffff; }
+html.dark[data-accent="indigo"] { --ac: #8B9BFF; --ac-hi: color-mix(in srgb, #8B9BFF 80%, #fff); --ac-fg: #33358F; }
+html[data-accent="violet"] { --ac: #7C3AED; --ac-hi: color-mix(in srgb, #7C3AED 85%, #000); --ac-fg: #ffffff; }
+html.dark[data-accent="violet"] { --ac: #C3A3FF; --ac-hi: color-mix(in srgb, #C3A3FF 80%, #fff); --ac-fg: #4B2A8A; }
+html[data-accent="coral"] { --ac: #E5484D; --ac-hi: color-mix(in srgb, #E5484D 85%, #000); --ac-fg: #ffffff; }
+html.dark[data-accent="coral"] { --ac: #FF8F80; --ac-hi: color-mix(in srgb, #FF8F80 80%, #fff); --ac-fg: #8E2F2A; }
+html[data-accent="amber"] { --ac: #B45309; --ac-hi: color-mix(in srgb, #B45309 85%, #000); --ac-fg: #ffffff; }
+html.dark[data-accent="amber"] { --ac: #FFC53D; --ac-hi: color-mix(in srgb, #FFC53D 80%, #fff); --ac-fg: #7A4A08; }
+html[data-accent="lime"] { --ac: #4D7C0F; --ac-hi: color-mix(in srgb, #4D7C0F 85%, #000); --ac-fg: #ffffff; }
+html.dark[data-accent="lime"] { --ac: #B8E65A; --ac-hi: color-mix(in srgb, #B8E65A 80%, #fff); --ac-fg: #3F5E12; }
+html[data-accent="graphite"] { --ac: #1F2328; --ac-hi: color-mix(in srgb, #1F2328 85%, #000); --ac-fg: #ffffff; }
+html.dark[data-accent="graphite"] { --ac: #E4E6EA; --ac-hi: color-mix(in srgb, #E4E6EA 80%, #fff); --ac-fg: #1F2328; }
