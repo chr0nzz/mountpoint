@@ -162,9 +162,9 @@ class SmbPoolTest {
     @Test
     fun keepsSharesApartOnOneConnection() = runBlocking<Unit> {
         val s = server("ok")
-        assertEquals(listOf("Movies", "Music"), pool.list(s, Location("ok", "Media")).map { it.name }.sorted())
+        assertEquals(listOf("Books", "Movies", "Music"), pool.list(s, Location("ok", "Media")).map { it.name }.sorted())
         assertEquals(listOf(".hidden", "Banff"), pool.list(s, Location("ok", "Photos")).map { it.name }.sorted())
-        assertEquals(listOf("Movies", "Music"), pool.list(s, Location("ok", "Media")).map { it.name }.sorted())
+        assertEquals(listOf("Books", "Movies", "Music"), pool.list(s, Location("ok", "Media")).map { it.name }.sorted())
         pool.read(s, Location("ok", "Media", "Movies/Clip.en.srt")).use { it.readBytes() }
         assertEquals(listOf(".hidden", "Banff"), pool.list(s, Location("ok", "Photos")).map { it.name }.sorted())
     }
