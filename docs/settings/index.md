@@ -1,6 +1,6 @@
 ---
 title: Settings
-description: Theme, accent colour and a few file and music options.
+description: Theme, accent colour and a few file options.
 ---
 
 <div class="shots">
@@ -15,4 +15,3 @@ description: Theme, accent colour and a few file and music options.
 | Match app icon | The app icon follows your accent |
 | Colour-coded file types | Images, video, audio and documents each get a colour |
 | Show hidden files | Files starting with a dot |
-| Find lyrics online | Looks up lyrics on LRCLIB for songs without an `.lrc` file. On by default |
