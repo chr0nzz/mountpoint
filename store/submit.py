@@ -28,6 +28,8 @@ def main(build):
     if s >= 400:
         sys.exit(f"attach failed: {err(out)}")
     print(f"build {build} attached to {v['attributes']['versionString']}, manual release")
+    if "--attach-only" in sys.argv:
+        return
     _, subs = call("GET", f"/v1/apps/{APP}/reviewSubmissions?filter%5Bplatform%5D=IOS&filter%5Bstate%5D=READY_FOR_REVIEW&limit=5")
     sub = (subs.get("data") or [None])[0]
     if not sub:
