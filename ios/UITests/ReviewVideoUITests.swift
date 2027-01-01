@@ -47,6 +47,70 @@ final class ReviewVideoUITests: XCTestCase {
     }
 
     @MainActor
+    private func elapsed(_ app: XCUIApplication) -> Int {
+        for text in app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+:[0-9]{2}'")).allElementsBoundByIndex {
+            let parts = text.label.split(separator: ":").compactMap { Int($0) }
+            if parts.count == 2 { return parts[0] * 60 + parts[1] }
+        }
+        return -1
+    }
+
+    @MainActor
+    private func playInBackground(_ app: XCUIApplication, seconds: UInt32) {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let before = elapsed(app)
+        XCUIDevice.shared.press(.home)
+        sleep(seconds)
+        let pause = springboard.buttons["Pause"].firstMatch
+        if pause.exists {
+            pause.tap()
+            sleep(3)
+            springboard.buttons["Play"].firstMatch.tap()
+            sleep(6)
+        }
+        app.activate()
+        sleep(3)
+        XCTAssertGreaterThanOrEqual(elapsed(app), before + Int(seconds))
+    }
+
+    @MainActor
+    func testAddHomeScreenWidget() throws {
+        try XCTSkipIf(env["REVIEW_VIDEO"] == nil, "Set REVIEW_VIDEO")
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCUIApplication().launch()
+        sleep(3)
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65)).press(forDuration: 2)
+        sleep(1)
+        let edit = springboard.buttons["Edit"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 5), springboard.debugDescription)
+        edit.tap()
+        sleep(1)
+        springboard.buttons["Add Widget"].firstMatch.tap()
+        let search = springboard.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 15), springboard.debugDescription)
+        search.tap()
+        search.typeText("Mountpoint")
+        sleep(3)
+        let result = springboard.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Mountpoint' AND elementType IN %@", [XCUIElement.ElementType.cell.rawValue, XCUIElement.ElementType.staticText.rawValue])).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 10), springboard.debugDescription)
+        result.tap()
+        sleep(2)
+        springboard.swipeLeft()
+        sleep(2)
+        let confirm = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), springboard.debugDescription)
+        confirm.tap()
+        sleep(2)
+        if springboard.buttons["Done"].firstMatch.exists { springboard.buttons["Done"].firstMatch.tap() }
+        sleep(2)
+        let shot = XCTAttachment(screenshot: springboard.screenshot())
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    @MainActor
     func testReviewWalkthrough() throws {
         let target = env["MOUNTPOINT_SMB_TEST"] ?? ""
         try XCTSkipIf(target.isEmpty || env["REVIEW_VIDEO"] == nil, "Set MOUNTPOINT_SMB_TEST and REVIEW_VIDEO")
@@ -95,6 +159,7 @@ final class ReviewVideoUITests: XCTestCase {
         open(app, ["01 Paper Moons.mp3"])
         XCTAssertTrue(app.buttons["Queue"].firstMatch.waitForExistence(timeout: 10))
         sleep(5)
+        playInBackground(app, seconds: 15)
         app.buttons["Lyrics"].firstMatch.tap()
         sleep(5)
         app.buttons["Lyrics"].firstMatch.tap()
@@ -116,6 +181,7 @@ final class ReviewVideoUITests: XCTestCase {
         sleep(4)
         if app.buttons["Forward 30 Seconds"].firstMatch.exists { app.buttons["Forward 30 Seconds"].firstMatch.tap() }
         sleep(2)
+        playInBackground(app, seconds: 10)
         if app.buttons["Chapters"].firstMatch.exists {
             app.buttons["Chapters"].firstMatch.tap()
             sleep(3)
