@@ -18,7 +18,7 @@ Your home server, in your pocket. Mountpoint opens the SMB shares on your NAS, P
 
 MUSIC
 - Albums and artists straight from your folders, with cover art
-- Lyrics from .lrc files, or found for you online, time-synced and tappable
+- Time-synced lyrics from your own .lrc files, tap a line to jump to it
 - Favourite songs and playlists, kept on your phone or as M3U files on the server
 - Queue, shuffle, repeat and play next
 - Keeps playing from the widget and the lock screen without opening the app
@@ -43,7 +43,7 @@ FILES
 SERVERS
 - SMB2 and SMB3, guest or account
 - Finds servers on your Wi-Fi
-- Alternate address for when you are away on a VPN
+- Alternate address for when you are away from home
 
 MADE FOR YOUR DEVICE
 - Widgets for your home screen
@@ -89,7 +89,7 @@ Your home server, in your pocket. Mountpoint opens the SMB shares on your NAS, P
 
 MUSIC
 - Albums and artists straight from your folders, with cover art
-- Lyrics from .lrc files, or found for you online, time-synced and tappable
+- Time-synced lyrics from your own .lrc files, tap a line to jump to it
 - Favourite songs and playlists, kept on your iPhone or as M3U files on the server
 - Queue, shuffle, repeat and play next
 - Play and pause from the widget without opening the app
@@ -114,7 +114,7 @@ FILES
 SERVERS
 - SMB2 and SMB3, guest or account
 - Finds servers on your Wi-Fi
-- Alternate address for when you are away on a VPN
+- Alternate address for when you are away from home
 
 MADE FOR YOUR DEVICE
 - Widgets for your Home Screen
@@ -138,7 +138,7 @@ First release.
 | Question | Answer |
 |---|---|
 | Play: collects or shares user data | No |
-| Play: encrypted in transit | Yes, SMB3 encryption when the server offers it, HTTPS for lyrics |
+| Play: encrypted in transit | Yes, SMB3 encryption when the server offers it |
 | Play: users can request deletion | Not applicable, nothing is collected |
 | App Store: data collection | Data Not Collected |
 | Ads | No |

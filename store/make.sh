@@ -53,7 +53,7 @@ set_cards() {
 set_cards android "$out/play/phone" 1080 1920 <<'LIST'
 browse|Your home server, in your pocket|Every share on your NAS, PC or Mac
 player|Stream your own music|Your albums, your covers, no subscription
-lyrics|Lyrics that follow along|From .lrc files, or found for you online
+lyrics|Lyrics that follow along|From the .lrc files next to your songs
 book|Audiobooks that remember your place|Chapters, speed and a sleep timer
 photos|Every photo, straight from the share|Swipe through folders, save what you want
 playlist|Playlists and favourites|Kept on your phone, or M3U on the server
@@ -68,7 +68,7 @@ LIST
 set_cards iphone "$out/appstore/iphone" 1320 2868 <<'LIST'
 browse|Your home server, in your pocket|Every share on your NAS, PC or Mac
 player|Stream your own music|Your albums, your covers, no subscription
-lyrics|Lyrics that follow along|From .lrc files, or found for you online
+lyrics|Lyrics that follow along|From the .lrc files next to your songs
 music|Your whole library|Albums and artists from your own folders
 photos|Every photo, straight from the share|Swipe through folders, save what you want
 photo|Save, share and copy anything|To your phone, other apps or another server
@@ -77,7 +77,7 @@ LIST
 set_cards ipad "$out/appstore/ipad" 2064 2752 <<'LIST'
 photo|Your files, side by side|Sidebar, list and preview on iPad
 nowplaying|Music while you browse|Now Playing right next to your files
-lyrics|Lyrics that follow along|From .lrc files, or found for you online
+lyrics|Lyrics that follow along|From the .lrc files next to your songs
 music|Your whole library|Albums and artists from your own folders
 LIST
 
