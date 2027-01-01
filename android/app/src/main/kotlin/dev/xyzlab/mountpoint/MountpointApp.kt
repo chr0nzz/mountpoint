@@ -34,6 +34,7 @@ class MountpointApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         transfers.clearShareCache()
         playOn.initialize()
+        appScope.launch(kotlinx.coroutines.Dispatchers.IO) { java.io.File(cacheDir, "lyrics").deleteRecursively() }
         appScope.launch(kotlinx.coroutines.Dispatchers.IO) { dev.xyzlab.mountpoint.widget.WidgetPreviews.publish(this@MountpointApp) }
     }
 

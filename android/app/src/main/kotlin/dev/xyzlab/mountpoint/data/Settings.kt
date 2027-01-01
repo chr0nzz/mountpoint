@@ -20,7 +20,6 @@ data class Settings(
     val sort: SortOrder = SortOrder.Name,
     val descending: Boolean = false,
     val view: ViewMode = ViewMode.List,
-    val lyricsOnline: Boolean = true,
 )
 
 class SettingsStore(private val context: Context) {
@@ -34,7 +33,6 @@ class SettingsStore(private val context: Context) {
         val sort = stringPreferencesKey("sort")
         val descending = booleanPreferencesKey("descending")
         val view = stringPreferencesKey("view")
-        val lyricsOnline = booleanPreferencesKey("lyricsOnline")
     }
 
     val settings: Flow<Settings> = context.store.data.map { p -> read(p) }
@@ -51,7 +49,6 @@ class SettingsStore(private val context: Context) {
         sort = SortOrder.entries.firstOrNull { it.name == p[K.sort] } ?: SortOrder.Name,
         descending = p[K.descending] ?: false,
         view = ViewMode.entries.firstOrNull { it.name == p[K.view] } ?: ViewMode.List,
-        lyricsOnline = p[K.lyricsOnline] ?: true,
     )
 
     suspend fun update(change: (Settings) -> Settings) {
@@ -66,7 +63,6 @@ class SettingsStore(private val context: Context) {
             p[K.sort] = s.sort.name
             p[K.descending] = s.descending
             p[K.view] = s.view.name
-            p[K.lyricsOnline] = s.lyricsOnline
         }
     }
 }

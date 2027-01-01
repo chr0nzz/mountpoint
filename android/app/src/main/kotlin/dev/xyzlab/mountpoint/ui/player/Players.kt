@@ -359,7 +359,7 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit, onOpenFolder: (dev.xyzlab.
     val playOn = vm.playOn
     val activeOutput by playOn.active.collectAsState()
     val outputs by playOn.outputs.collectAsState()
-    LaunchedEffect(state.item?.mediaId, state.metadata.title, state.metadata.artist, state.durationMs > 0) { vm.loadLyrics(state.item?.mediaId, state.metadata, state.durationMs) }
+    LaunchedEffect(state.item?.mediaId) { vm.loadLyrics(state.item?.mediaId) }
     LaunchedEffect(Unit) { vm.playOnRequest.collect { if (it) { playOnOpen = true; vm.playOnRequest.value = false } } }
     if (playOnOpen) {
         PlayOnSheet(
@@ -522,7 +522,7 @@ fun MusicScreen(vm: AppViewModel, onBack: () -> Unit, onOpenFolder: (dev.xyzlab.
 @Composable
 private fun LyricsView(lines: List<LyricLine>, position: Long, onSeek: (Long) -> Unit) {
     if (lines.isEmpty()) {
-        Empty(MpIcons.Lyrics, "No lyrics", "None found online, and there's no .lrc file next to the song.")
+        Empty(MpIcons.Lyrics, "No lyrics", "Put an .lrc file with the same name next to the song.")
         return
     }
     val synced = Lyrics.synced(lines)

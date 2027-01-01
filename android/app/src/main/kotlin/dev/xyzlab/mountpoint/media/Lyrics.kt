@@ -28,7 +28,7 @@ object Lyrics {
         }
         val timed = out.filter { it.timeMs >= 0 }.sortedBy { it.timeMs }
         if (timed.isNotEmpty()) return timed
-        return text.lines().map { it.removePrefix("[--]").trim() }
+        return text.lines().map { it.trim() }
             .filterNot { Regex("""^\[[a-zA-Z]+:.*]$""").matches(it) }
             .dropWhile { it.isEmpty() }.dropLastWhile { it.isEmpty() }
             .map { LyricLine(-1, it) }

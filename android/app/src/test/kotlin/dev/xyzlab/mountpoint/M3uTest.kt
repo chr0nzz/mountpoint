@@ -7,7 +7,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlinx.serialization.json.jsonArray
 
 class M3uTest {
     @Test
@@ -57,15 +56,10 @@ class M3uTest {
     }
 }
 
-class LyricsFetchTest {
+class PlainLyricsTest {
     @org.junit.Test
-    fun picksSyncedLyricsCloseToTheSongLength() {
-        val list = kotlinx.serialization.json.Json.parseToJsonElement(
-            """[{"duration":300,"syncedLyrics":"[00:01.00]wrong"},{"duration":201,"syncedLyrics":null,"plainLyrics":"a\nb"},{"duration":199,"syncedLyrics":"[00:02.00]right"}]""",
-        ).jsonArray
-        org.junit.Assert.assertEquals("[00:02.00]right", dev.xyzlab.mountpoint.media.LrcLib.pick(list, 200))
-        val plain = dev.xyzlab.mountpoint.media.LrcLib.read("""{"syncedLyrics":"","plainLyrics":"one\ntwo"}""")!!
-        val lines = dev.xyzlab.mountpoint.media.Lyrics.parse(plain)
+    fun readsUntimedLyrics() {
+        val lines = dev.xyzlab.mountpoint.media.Lyrics.parse("one\ntwo")
         org.junit.Assert.assertEquals(listOf("one", "two"), lines.map { it.text })
         org.junit.Assert.assertFalse(dev.xyzlab.mountpoint.media.Lyrics.synced(lines))
         org.junit.Assert.assertTrue(dev.xyzlab.mountpoint.media.Lyrics.synced(dev.xyzlab.mountpoint.media.Lyrics.parse("[00:01.00]hi")))
