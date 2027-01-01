@@ -693,7 +693,7 @@ struct LyricsPanel: View {
 
     var body: some View {
         if lines.isEmpty {
-            ContentUnavailableView("No Lyrics", systemImage: "quote.bubble", description: Text("None found online, and there's no .lrc file next to the song."))
+            ContentUnavailableView("No Lyrics", systemImage: "quote.bubble", description: Text("Put an .lrc file with the same name next to the song."))
         } else {
             let synced = Lyrics.synced(lines)
             let current = synced ? Lyrics.current(lines, at: time) : nil

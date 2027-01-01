@@ -34,7 +34,7 @@ enum Lyrics {
         }
         if !out.isEmpty { return out.sorted { $0.time < $1.time } }
         var plain = text.components(separatedBy: .newlines)
-            .map { $0.hasPrefix("[--]") ? String($0.dropFirst(4)).trimmingCharacters(in: .whitespaces) : $0.trimmingCharacters(in: .whitespaces) }
+            .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { $0.range(of: #"^\[[a-zA-Z]+:.*\]$"#, options: .regularExpression) == nil }
         while plain.first?.isEmpty == true { plain.removeFirst() }
         while plain.last?.isEmpty == true { plain.removeLast() }
