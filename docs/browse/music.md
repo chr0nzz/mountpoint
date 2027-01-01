@@ -39,9 +39,7 @@ The player background picks up the colours of the cover on Android, and blurs th
 
 ## Lyrics
 
-Lyrics come from an `.lrc` file next to the song with the same name, for example `01 Paper Moons.lrc`. Without one, Mountpoint looks the song up on [LRCLIB](https://lrclib.net), a free and open lyrics library. Time-synced lyrics follow the song; tap a line to jump to it.
-
-You can turn the lookup off in [Settings](/settings/).
+Lyrics come from an `.lrc` file next to the song with the same name, for example `01 Paper Moons.lrc`. Time-synced lyrics follow the song; tap a line to jump to it.
 
 ## Playlists
 

@@ -3,7 +3,7 @@ title: Privacy policy
 description: Mountpoint has no accounts, no analytics and no ads. Your files stay between your device and your servers.
 ---
 
-Last updated December 7, 2026.
+Last updated January 1, 2027.
 
 ## What Mountpoint collects
 
@@ -26,7 +26,6 @@ Deleting the app deletes all of it.
 |---|---|---|
 | You browse, play, save or upload | Your own servers | The files you open and upload |
 | You play on a speaker or TV | That speaker or TV on your Wi-Fi | The song or video it plays, served from your phone |
-| A song has no `.lrc` file | [LRCLIB](https://lrclib.net) | The song's title, artist, album and length, to find lyrics. Turn it off in Settings, **Find lyrics online** |
 | You use Chromecast | Google's Cast service on your device | What the Google Cast software needs to reach your TV |
 
 Mountpoint sends nothing else anywhere.
